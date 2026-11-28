@@ -43,6 +43,14 @@ test("amountView shows deposit title", () => {
   expect(vm.title).toBe("DEPOSIT");
 });
 
+test("amountView shows Processing… while busy", () => {
+  const state = createInitialState();
+  state.screen = "amount";
+  state.amountMode = "withdraw";
+  state.busy = true;
+  expect(amountView(state).banner).toBe("Processing…");
+});
+
 test("messageView shows title and body", () => {
   const state = createInitialState();
   state.screen = "message";

@@ -98,10 +98,40 @@ test("digit on amount appends to amountDigits", () => {
   expect(state.amountDigits).toBe("50");
 });
 
+test("amount digits are capped at seven", () => {
+  let state = amountState({ amountDigits: "" });
+  for (const key of ["1", "2", "3", "4", "5", "6", "7", "8"] as const) {
+    state = reduce(state, { type: "key", key });
+  }
+  expect(state.amountDigits).toBe("1234567");
+});
+
 test("clear on amount empties amountDigits", () => {
   let state = amountState({ amountDigits: "123" });
   state = reduce(state, { type: "key", key: "clear" });
   expect(state.amountDigits).toBe("");
+});
+
+test("ENTER on an empty amount shows a banner and stays", () => {
+  let state = amountState({ amountDigits: "" });
+  state = reduce(state, { type: "key", key: "enter" });
+  expect(state.screen).toBe("amount");
+  expect(state.banner).toBe("Enter an amount.");
+});
+
+test.each(["0", "000"])("ENTER on a zero amount (%s) shows a banner and stays", (digits) => {
+  let state = amountState({ amountDigits: digits });
+  state = reduce(state, { type: "key", key: "enter" });
+  expect(state.screen).toBe("amount");
+  expect(state.banner).toBe("Amount must be more than zero.");
+});
+
+test("ENTER on a valid amount leaves the screen for main.ts to submit", () => {
+  let state = amountState({ amountDigits: "500" });
+  state = reduce(state, { type: "key", key: "enter" });
+  expect(state.screen).toBe("amount");
+  expect(state.amountDigits).toBe("500");
+  expect(state.banner).toBeNull();
 });
 
 test("login action sets userName and moves to home", () => {

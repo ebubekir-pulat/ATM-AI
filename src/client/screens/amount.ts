@@ -8,5 +8,7 @@ export function amountView(state: AppState): ViewModel {
     title,
     lines: ["Enter amount in dollars", `Balance: ${formatCents(state.balanceCents)}`],
     input: state.amountDigits + "_",
+    banner: state.busy ? "Processing…" : state.banner,
+    status: state.busy ? "info" : "error",
   };
 }

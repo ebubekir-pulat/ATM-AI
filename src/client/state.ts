@@ -1,5 +1,6 @@
 import { backspace, clearAll, press, resolve, shownText } from "./ui/multitap.js";
 import type { ActivityEntry, LockState } from "../shared/types.js";
+import { MAX_AMOUNT_DIGITS } from "../shared/constants.js";
 
 export type ScreenName = "login" | "home" | "amount" | "message";
 export type Connection = "connected" | "connecting" | "offline";
@@ -54,7 +55,9 @@ export type Action =
   | { type: "lock"; lock: LockState }
   | { type: "activity"; entry: ActivityEntry }
   | { type: "connection"; status: Connection }
-  | { type: "amountMode"; mode: "withdraw" | "deposit" };
+  | { type: "amountMode"; mode: "withdraw" | "deposit" }
+  | { type: "message"; title: string; body: string }
+  | { type: "dismissMessage" };
 
 export const MULTITAP_WINDOW_MS = 800;
 export const MAX_NAME_LENGTH = 20;
@@ -121,9 +124,16 @@ export function reduce(state: AppState, action: Action): AppState {
       return { ...state, connection: action.status };
 
     case "amountMode":
-      return { ...state, screen: "amount", amountMode: action.mode, amountDigits: "" };
+      return { ...state, screen: "amount", amountMode: action.mode, amountDigits: "", banner: null, busy: false };
+
+    case "message":
+      return { ...state, screen: "message", message: { title: action.title, body: action.body }, banner: null };
+
+    case "dismissMessage":
+      return { ...state, screen: "home", message: null, banner: null, amountMode: null, amountDigits: "" };
 
     case "key": {
+      if (state.busy) return state;
       const now = Date.now();
       const input = resolve(state.input, now);
 
@@ -150,16 +160,29 @@ export function reduce(state: AppState, action: Action): AppState {
 
       if (state.screen === "amount") {
         if (action.key >= "0" && action.key <= "9") {
-          return { ...state, input, amountDigits: state.amountDigits + action.key };
+          if (state.amountDigits.length < MAX_AMOUNT_DIGITS) {
+            return { ...state, input, amountDigits: state.amountDigits + action.key, banner: null };
+          }
+          return { ...state, input, banner: null };
         }
         switch (action.key) {
           case "clear":
-            return { ...state, input, amountDigits: "" };
+            return { ...state, input, amountDigits: "", banner: null };
           case "back":
             if (state.amountDigits.length > 0) {
-              return { ...state, input, amountDigits: state.amountDigits.slice(0, -1) };
+              return { ...state, input, amountDigits: state.amountDigits.slice(0, -1), banner: null };
             }
-            return { ...state, input, screen: "home", amountMode: null, amountDigits: "" };
+            return { ...state, input, screen: "home", amountMode: null, amountDigits: "", banner: null };
+          case "enter": {
+            if (state.amountDigits === "") {
+              return { ...state, banner: "Enter an amount." };
+            }
+            if (Number(state.amountDigits) === 0) {
+              return { ...state, banner: "Amount must be more than zero." };
+            }
+            // Valid amount: main.ts submits via the server.
+            return { ...state, input, banner: null };
+          }
         }
       }
 
