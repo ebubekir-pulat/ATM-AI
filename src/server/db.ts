@@ -16,7 +16,7 @@ CREATE TABLE IF NOT EXISTS activity_log (
                         ('login','logout','withdraw','deposit',
                          'withdraw_failed','deposit_failed','transaction_cancelled')),
   user_name           TEXT    NOT NULL,
-  amount_cents        INTEGER,
+  amount_cents        INTEGER CHECK (amount_cents IS NULL OR (typeof(amount_cents) = 'integer' AND amount_cents > 0)),
   balance_after_cents INTEGER,
   reason              TEXT,
   timestamp_ms        INTEGER NOT NULL,

@@ -18,6 +18,7 @@ describe("config", () => {
     expect(config.INITIAL_BALANCE_CENTS).toBe(100000);
     expect(config.MAX_DEPOSIT_CENTS).toBe(1000000);
     expect(config.MAX_AMOUNT_DIGITS).toBe(7);
+    expect(config.MAX_AMOUNT_CENTS).toBe(999999900);
     expect(config.MIN_NAME_LENGTH).toBe(3);
     expect(config.MAX_NAME_LENGTH).toBe(20);
     expect(config.MULTITAP_WINDOW_MS).toBe(800);

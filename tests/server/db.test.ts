@@ -72,6 +72,19 @@ describe("openDatabase", () => {
     second.close();
   });
 
+  it("allows only NULL or a positive integer amount in the log", () => {
+    const db = openTracked(":memory:");
+    const insert = db.prepare(
+      `INSERT INTO activity_log (event_type, user_name, amount_cents, timestamp_ms, local_date, local_time)
+       VALUES ('withdraw', 'SIMON', ?, 1, '2026-11-15', '12:00:00')`,
+    );
+    expect(() => insert.run(0)).toThrow();
+    expect(() => insert.run(-1)).toThrow();
+    expect(() => insert.run(1.5)).toThrow();
+    expect(() => insert.run(null)).not.toThrow();
+    expect(() => insert.run(50000)).not.toThrow();
+  });
+
   it("opens an existing database without throwing", () => {
     const file = tempPath("atm.db");
     openTracked(file);

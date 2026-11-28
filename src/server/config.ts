@@ -24,12 +24,11 @@ function lanAddresses(): string[] {
   return addresses;
 }
 
+export { MAX_AMOUNT_CENTS, MAX_AMOUNT_DIGITS, MAX_DEPOSIT_CENTS } from "../shared/constants";
 export const PORT = intEnv("PORT", 3000);
 export const HOST = process.env.HOST ?? "0.0.0.0";
 export const DB_PATH = process.env.DB_PATH ?? "data/atm.db";
 export const INITIAL_BALANCE_CENTS = intEnv("INITIAL_BALANCE_CENTS", 100000);
-export const MAX_DEPOSIT_CENTS = 1000000;
-export const MAX_AMOUNT_DIGITS = 7;
 export const MIN_NAME_LENGTH = 3;
 export const MAX_NAME_LENGTH = 20;
 export const MULTITAP_WINDOW_MS = 800;
