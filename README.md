@@ -7,7 +7,7 @@ reload, and a small dot in the frame shows whether the connection is live.
 
 ## Implemented so far
 
-Slices 01–05 of the specification are done:
+Slices 01–06 of the specification are done:
 
 - **01** — core contracts: money in integer cents, SQLite storage, HTTP error shape.
 - **02** — database, account and activity log.
@@ -16,8 +16,10 @@ Slices 01–05 of the specification are done:
   name availability, and sessions that expire after their last socket goes away.
 - **05** — realtime: Socket.IO broadcasts for balance, activity and lock state,
   a reconnect re-fetch so a browser repairs its own state, and the connection dot.
+- **06** — deposit and withdraw: amount entry, atomic balance updates, and
+  success/failure entries in the activity log.
 
-Later slices (transactions, locks, AI assistant, …) are **not** implemented yet.
+Later slices (locks, AI assistant, …) are **not** implemented yet.
 
 ## Tech stack
 
