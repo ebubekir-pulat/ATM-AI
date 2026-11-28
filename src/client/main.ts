@@ -4,16 +4,22 @@ import { createKeypad } from "./ui/keypad.js";
 import { loginView } from "./screens/login.js";
 import { homeView, setHomeCallbacks } from "./screens/home.js";
 import { amountView } from "./screens/amount.js";
-import { messageView } from "./screens/message.js";
+import { messageView, setMessageCallbacks } from "./screens/message.js";
 import { resolve, shownText } from "./ui/multitap.js";
+import { formatCents } from "./ui/money.js";
 import {
-  currentSession, getAccount, login, logout, nameAvailable,
+  currentSession, getAccount, login, logout, nameAvailable, withdraw, deposit,
   HttpError,
 } from "./api.js";
 import { connectRealtime, refreshSession } from "./realtime.js";
 import {
   MSG_CHECKING, MSG_SIGNING_IN, MSG_NAME_TAKEN, KEEPALIVE_MS,
 } from "./messages.js";
+
+// Slice 07 replaces these no-ops with real lock calls.
+function acquireLockPlaceholder(): void {}
+function clearLockRenewalPlaceholder(): void {}
+function releaseLockPlaceholder(): void {}
 
 const app = document.getElementById("app")!;
 const displayRoot = document.createElement("div");
@@ -169,9 +175,56 @@ async function handleSignOut() {
   }
 }
 
+async function submitAmount() {
+  const mode = state.amountMode;
+  if (mode === null) return;
+
+  const amountCents = Number(state.amountDigits) * 100;
+  dispatch({ type: "busy", isBusy: true });
+  try {
+    const account = mode === "deposit" ? await deposit(amountCents) : await withdraw(amountCents);
+    dispatch({ type: "balance", balanceCents: account.balanceCents });
+    dispatch({
+      type: "message",
+      title: "SUCCESSFUL",
+      body: `${mode === "deposit" ? "Deposited" : "Withdrew"} ${formatCents(amountCents)}\n` +
+        `New balance ${account.balanceFormatted}`,
+    });
+  } catch (e) {
+    dispatch({
+      type: "message",
+      title: "NOT COMPLETED",
+      body: e instanceof HttpError ? e.message : "Cannot reach the ATM server.",
+    });
+  } finally {
+    dispatch({ type: "busy", isBusy: false });
+  }
+}
+
+async function handleMessageContinue() {
+  releaseLockPlaceholder();
+  dispatch({ type: "dismissMessage" });
+  await loadAccount();
+}
+
 function handleKey(key: Key) {
   if (state.screen === "login" && key === "enter") {
     void handleLoginEnter();
+    return;
+  }
+  if (state.screen === "amount" && key === "enter") {
+    dispatch({ type: "key", key });
+    if (state.amountDigits.length > 0 && Number(state.amountDigits) > 0) {
+      clearLockRenewalPlaceholder();
+      void submitAmount();
+    }
+    return;
+  }
+  if (state.screen === "amount" && key === "back" && state.amountDigits.length === 0) {
+    releaseLockPlaceholder();
+  }
+  if (state.screen === "message" && key === "enter") {
+    void handleMessageContinue();
     return;
   }
   dispatch({ type: "key", key });
@@ -179,10 +232,12 @@ function handleKey(key: Key) {
 }
 
 setHomeCallbacks({
-  onWithdraw: () => dispatch({ type: "amountMode", mode: "withdraw" }),
-  onDeposit: () => dispatch({ type: "amountMode", mode: "deposit" }),
+  onWithdraw: () => { acquireLockPlaceholder(); dispatch({ type: "amountMode", mode: "withdraw" }); },
+  onDeposit: () => { acquireLockPlaceholder(); dispatch({ type: "amountMode", mode: "deposit" }); },
   onSignOut: () => { void handleSignOut(); },
 });
+
+setMessageCallbacks({ onContinue: () => { void handleMessageContinue(); } });
 
 render();
 void boot().then(() => {

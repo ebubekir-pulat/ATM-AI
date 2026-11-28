@@ -84,3 +84,19 @@ export async function getAccount(): Promise<Account> {
   const body = await request<{ account: Account }>("/api/account");
   return body.account;
 }
+
+export async function withdraw(amountCents: number): Promise<Account> {
+  const body = await request<{ account: Account }>("/api/transactions/withdraw", {
+    method: "POST",
+    body: JSON.stringify({ amountCents }),
+  });
+  return body.account;
+}
+
+export async function deposit(amountCents: number): Promise<Account> {
+  const body = await request<{ account: Account }>("/api/transactions/deposit", {
+    method: "POST",
+    body: JSON.stringify({ amountCents }),
+  });
+  return body.account;
+}

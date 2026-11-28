@@ -220,3 +220,30 @@ test("nameTaken: server refusal keeps login screen and typed name", () => {
   expect(state.input.text).toBe("ALEX");
   expect(state.banner).toBe("That name is already in use. Try another name.");
 });
+
+test("message action shows the message screen; dismissMessage returns home", () => {
+  let state = homeState({ amountMode: "withdraw", amountDigits: "500" });
+  state = reduce(state, {
+    type: "message",
+    title: "SUCCESSFUL",
+    body: "Withdrew $500.00\nNew balance $500.00",
+  });
+  expect(state.screen).toBe("message");
+  expect(state.message).toEqual({
+    title: "SUCCESSFUL",
+    body: "Withdrew $500.00\nNew balance $500.00",
+  });
+
+  state = reduce(state, { type: "dismissMessage" });
+  expect(state.screen).toBe("home");
+  expect(state.message).toBeNull();
+  expect(state.amountMode).toBeNull();
+  expect(state.amountDigits).toBe("");
+});
+
+test("keys are ignored while busy", () => {
+  let state = amountState({ amountDigits: "500" });
+  state = reduce(state, { type: "busy", isBusy: true });
+  const next = reduce(state, { type: "key", key: "enter" });
+  expect(next).toBe(state);
+});

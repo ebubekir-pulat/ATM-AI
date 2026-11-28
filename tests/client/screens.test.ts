@@ -61,6 +61,15 @@ test("messageView shows title and body", () => {
   expect(vm.input).toBeUndefined();
 });
 
+test("messageView splits the body into lines and offers Continue", () => {
+  const state = createInitialState();
+  state.screen = "message";
+  state.message = { title: "SUCCESSFUL", body: "Withdrew $500.00\nNew balance $500.00" };
+  const vm = messageView(state);
+  expect(vm.lines).toEqual(["Withdrew $500.00", "New balance $500.00"]);
+  expect(vm.actions?.map((a) => a.label)).toEqual(["Continue"]);
+});
+
 function homeState(overrides: Partial<AppState> = {}): AppState {
   return { ...createInitialState(), screen: "home", userName: "ALICE", balanceCents: 100000, ...overrides };
 }

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { currentSession, getAccount, login, logout, HttpError } from "../../src/client/api";
+import { currentSession, getAccount, login, logout, deposit, withdraw, HttpError } from "../../src/client/api";
 
 function jsonResponse(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), {
@@ -42,6 +42,38 @@ describe("api", () => {
       account: { balanceCents: 100000, balanceFormatted: "$1,000.00", updatedAtMs: 1 },
     }));
     expect(await getAccount()).toEqual({ balanceCents: 100000, balanceFormatted: "$1,000.00", updatedAtMs: 1 });
+  });
+
+  it("withdraw posts amountCents and unwraps { account }", async () => {
+    fetchMock().mockResolvedValue(jsonResponse(200, {
+      account: { balanceCents: 50000, balanceFormatted: "$500.00", updatedAtMs: 1 },
+    }));
+    expect(await withdraw(50000)).toEqual({
+      balanceCents: 50000, balanceFormatted: "$500.00", updatedAtMs: 1,
+    });
+    const [url, init] = fetchMock().mock.calls[0];
+    expect(url).toBe("/api/transactions/withdraw");
+    expect(init?.method).toBe("POST");
+    expect(init?.body).toBe(JSON.stringify({ amountCents: 50000 }));
+  });
+
+  it("deposit uses the deposit endpoint", async () => {
+    fetchMock().mockResolvedValue(jsonResponse(200, {
+      account: { balanceCents: 110000, balanceFormatted: "$1,100.00", updatedAtMs: 1 },
+    }));
+    await deposit(10000);
+    expect(fetchMock().mock.calls[0][0]).toBe("/api/transactions/deposit");
+  });
+
+  it("a refused transaction becomes an HttpError with the server message", async () => {
+    fetchMock().mockResolvedValue(jsonResponse(400, {
+      error: { code: "INSUFFICIENT_FUNDS", message: "That is more than the balance." },
+    }));
+    await expect(withdraw(100001)).rejects.toMatchObject({
+      status: 400,
+      code: "INSUFFICIENT_FUNDS",
+      message: "That is more than the balance.",
+    });
   });
 
   it("maps a thrown fetch to HttpError NETWORK", async () => {
