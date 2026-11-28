@@ -50,6 +50,7 @@ describe("POST /api/transactions/withdraw", () => {
     { amountCents: 0 },
     { amountCents: -1 },
     { amountCents: 999999901 },
+    { amountCents: null },
   ])("rejects malformed amount with 400 INVALID_AMOUNT and writes nothing", async (body) => {
     const cookie = await loginCookie();
     const res = await postTransaction("/api/transactions/withdraw", cookie, body).expect(400);

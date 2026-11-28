@@ -1,5 +1,5 @@
 import type Database from "better-sqlite3";
-import { Account, ActivityEntry } from "../shared/types";
+import type { Account, ActivityEntry } from "../shared/types";
 import { formatAUD } from "./money";
 import { ApiError } from "./http/errors";
 import { MAX_AMOUNT_CENTS, MAX_DEPOSIT_CENTS } from "./config";

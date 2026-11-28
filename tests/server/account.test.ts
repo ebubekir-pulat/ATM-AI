@@ -90,7 +90,7 @@ describe("withdraw and deposit", () => {
     ]);
   });
 
-  it.each([0, -1, 1.5, 999999901])("rejects invalid amount %s without logging", (amountCents) => {
+  it.each([0, -1, 1.5, 999999901, null])("rejects invalid amount %s without logging", (amountCents) => {
     const result = withdraw(db, "SIMON", amountCents);
     expect(result).toMatchObject({ ok: false, code: "INVALID_AMOUNT", entry: null });
     expect(getAccount(db).balanceCents).toBe(100000);
