@@ -126,7 +126,7 @@ test.each(["0", "000"])("ENTER on a zero amount (%s) shows a banner and stays", 
   expect(state.banner).toBe("Amount must be more than zero.");
 });
 
-test("ENTER on a valid amount leaves the screen for main.ts to submit", () => {
+test("ENTER on a valid amount clears the banner and keeps amountDigits (main.ts submits)", () => {
   let state = amountState({ amountDigits: "500" });
   state = reduce(state, { type: "key", key: "enter" });
   expect(state.screen).toBe("amount");
