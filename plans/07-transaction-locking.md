@@ -20,7 +20,7 @@
   - `409 LOCK_LOST` — `Your transaction session expired. Please try again.`
   - `409 LOCK_NOT_HELD` — `Start the transaction again from the home screen.`
 - Routes are `POST /api/lock` (`201`, or `200` when already mine), `POST /api/lock/renew` (`200`), `DELETE /api/lock` (`204`, idempotent), `GET /api/lock` (`200`). All require a session.
-- `DELETE /api/lock?cancelled=withdraw|deposit` while holding writes **one** `transaction_cancelled` row with `reason = "cancelled"`. A `DELETE` without the query writes no row (sign-out, page teardown).
+- `DELETE /api/lock?cancelled=withdraw|deposit` while holding writes **one** `transaction_cancelled` row with `reason = "cancelled"`. A `DELETE` without the query writes no row (sign-out, or any explicit teardown); closing a tab is handled by the last-socket disconnect, not a client `DELETE`.
 - Deposit/withdraw check ownership **before** parsing the amount. Any transaction call releases the lock in `finally`, including validation failures and unexpected throws.
 - Expiry is enforced on every `getLock()` read, not only by the sweeper. Expiry, disconnect, sign-out and session sweep write no extra activity row.
 - Broadcasts happen after the state change has happened. `lock:updated` is computed per socket because `isMine` depends on the receiving session.
@@ -35,8 +35,8 @@
 
 1. **Renewal racing ENTER** — the client must stop the renewal timer before the transaction request leaves the browser, and a renewal already in flight must not act once the screen is submitting or has left `amount`; otherwise it can return `409 LOCK_LOST` after a successful transaction and show a false "session expired". Pinned in Task 7 (guard and code-order steps) and the Task 8 manual check.
 2. **Double tap / idempotent acquire** — the same session acquiring twice must get `200`, the same `acquiredAtMs`, and a later `expiresAtMs`, not `423`. Pinned in Tasks 1 and 2.
-3. **Two tabs, one session** — closing one tab keeps the lock; closing the last tab frees it. Pinned in Task 3, with the single-socket case repeated at transaction level in Task 4.
-4. **Silent versus logged release** — sign-out and page teardown release with no `transaction_cancelled` row; BACK on the amount screen writes exactly one. Pinned in Task 2.
+3. **Two tabs, one session** — closing one tab keeps the lock; closing the last tab frees it. Pinned in Task 3, with the single-socket case repeated at transaction level in Task 4. (Tabs opened before login are not counted until their socket rebinds; filed in `beads.md` as "Pre-login tabs are invisible to socket presence".)
+4. **Silent versus logged release** — sign-out releases with no `transaction_cancelled` row, and closing a tab writes no row because teardown is the last-socket disconnect (no client `DELETE`); BACK on the amount screen writes exactly one. Pinned in Tasks 2 and 3.
 5. **Direct API call with no lock** — a valid cookie posting straight to deposit/withdraw is refused with `409 LOCK_NOT_HELD` before the amount is parsed, and a failed transaction still frees the lock. Pinned in Task 4.
 
 ---
@@ -63,7 +63,7 @@
 | `public/css/atm.css` | Long banner text wraps on a 375 px screen |
 | `tests/server/lock.test.ts` | Pure lock-manager tests |
 | `tests/server/lock-routes.test.ts` | HTTP lock tests, including the 20-way race |
-| `tests/server/transactions-lock.test.ts` | Server-side enforcement, failure release, disconnect, concurrent deposits |
+| `tests/server/transactions-lock.test.ts` | Server-side enforcement, failure release, disconnect, single-owner race |
 | `tests/server/transactions.test.ts` | Migrate existing transaction tests to acquire a lock |
 | `tests/server/realtime.test.ts` | Use the real lock manager; disconnect frees it |
 | `tests/client/api.test.ts` | Lock wrapper tests |
@@ -230,6 +230,14 @@ describe("lock manager", () => {
     expect(sweepExpired()).toBe(true);
     expect(sweepExpired()).toBe(false);
   });
+
+  it("sweepExpired still reports an expiry a read already dropped", () => {
+    acquire(A, "ALICE");
+    vi.advanceTimersByTime(LOCK_LEASE_MS);
+    expect(isLockOwner(A)).toBe(false); // a read drops the lock without broadcasting
+    expect(sweepExpired()).toBe(true);  // the sweeper must still broadcast once
+    expect(sweepExpired()).toBe(false);
+  });
 });
 ```
 
@@ -250,16 +258,19 @@ Expected: FAIL — `Cannot find module '../../src/server/lock'`.
 
 - [ ] **Step 3: Implement `src/server/lock.ts`**
 
-Use one module-level `let lock: LockInfo | null = null`. Implement one private helper that reads with expiry:
+Use one module-level `let lock: LockInfo | null = null` and one `let expiredOnRead = false` flag. Implement one private helper that reads with expiry and records that it dropped the lock:
 
 ```ts
 function read(now: number): LockInfo | null {
   if (lock !== null && lock.expiresAtMs <= now) {
     lock = null;
+    expiredOnRead = true;
   }
   return lock;
 }
 ```
+
+The flag matters: a transaction check or `GET /api/lock` can drop the expired lock before the 1 s sweeper runs. Without the flag the sweeper would see `null`, report `false`, and never broadcast, leaving "NAME is transacting…" on every other screen.
 
 Then:
 - `getLock()` → `read(Date.now())`.
@@ -269,15 +280,17 @@ Then:
 - `releaseAllForSession(sessionId)` → `release(sessionId)`.
 - `isLockOwner(sessionId)` → `sessionId !== null && read(Date.now())?.ownerSessionId === sessionId`.
 - `getLockState(sessionId)` → unlocked state with `null` owner/expiry when `read` is `null`; otherwise `{ locked: true, ownerName, isMine: ownerSessionId === sessionId, expiresAtMs }`.
-- `sweepExpired(nowMs = Date.now())` → `true` when it removed an expired lock, otherwise `false`.
-- `resetLock()` → `lock = null`.
+- `sweepExpired(nowMs = Date.now())` → `true` when it removed an expired lock **or when a previous read already dropped one**, otherwise `false`. It consumes `expiredOnRead`, so the 1 s sweeper still broadcasts when a read expired the lock first.
+- `resetLock()` → `lock = null; expiredOnRead = false;`.
+
+Clear `expiredOnRead` in `acquire`, `renew` and `release` whenever they change the lock, so the notice never leaks into the next lock.
 
 Do not make any of these `async`. Do not `await` anything.
 
 - [ ] **Step 4: Run the tests to verify they pass**
 
 Run: `npx vitest run tests/server/lock.test.ts tests/server/config.test.ts`
-Expected: PASS, 12 lock tests plus the existing config tests.
+Expected: PASS, 13 lock tests plus the existing config tests.
 
 - [ ] **Step 5: Commit**
 
@@ -418,6 +431,19 @@ it("a second DELETE is 204 and writes no second row", async () => {
     "SELECT COUNT(*) AS n FROM activity_log WHERE event_type = 'transaction_cancelled'",
   ).get() as { n: number };
   expect(count.n).toBe(1);
+});
+
+it("DELETE without a cancel mode frees the lock and writes no row", async () => {
+  const a = await login("ALICE");
+  await acquireLock(a).expect(201);
+
+  await releaseLock(a).expect(204);
+
+  expect(getLock()).toBeNull();
+  const count = db.prepare(
+    "SELECT COUNT(*) AS n FROM activity_log WHERE event_type = 'transaction_cancelled'",
+  ).get() as { n: number };
+  expect(count.n).toBe(0);
 });
 
 it("B reads A's lock as not mine", async () => {
@@ -588,6 +614,7 @@ In `index.ts`:
     if (sweepExpired()) broadcastLockState();
   }, 1000);
   ```
+  `sweepExpired()` also reports an expiry that a read already dropped (Task 1), so this condition still fires when a transaction check or `GET /api/lock` expired the lock first.
 - Change the existing 5-second session sweep to release locks for every destroyed session:
   ```ts
   setInterval(() => {
@@ -732,8 +759,22 @@ it.each(["/api/transactions/withdraw", "/api/transactions/deposit"])(
     });
     expect(balance()).toBe(100000);
     expect(totalRows()).toBe(before);
+    expect(getLock()).toBeNull();
   },
 );
+
+it("a malformed amount without the lock is still LOCK_NOT_HELD", async () => {
+  const cookie = await login("ALICE");
+
+  const res = await request(app)
+    .post("/api/transactions/deposit")
+    .set("Cookie", cookie)
+    .send({ amountCents: "50000" })
+    .expect(409);
+
+  expect(res.body.error.code).toBe("LOCK_NOT_HELD");
+  expect(balance()).toBe(100000);
+});
 
 it("a held lock allows a withdrawal and is free afterwards", async () => {
   const cookie = await login("ALICE");
@@ -767,27 +808,21 @@ it("the owning socket disconnecting frees the lock", async () => {
   expect(getLock()).toBeNull();
 });
 
-it("ten concurrent deposits from five sessions keep the balance consistent", async () => {
+it("five sessions acquiring together produce one owner and four refusals", async () => {
   const cookies = await Promise.all(
     ["ALICE", "BLAKE", "CAROL", "DAVE", "ERIN"].map(login),
   );
 
-  const outcomes = await Promise.all(
-    Array.from({ length: 10 }, async (_, index) => {
-      const cookie = cookies[index % cookies.length];
-      const lock = await acquire(cookie);
-      // 200 means this session already owns the lock (a duplicate submit);
-      // it may still deposit. 423 means someone else owns it.
-      if (lock.status !== 200 && lock.status !== 201) return false;
-      const res = await transaction("/api/transactions/deposit", cookie, 10000);
-      return res.status === 200;
-    }),
-  );
+  const results = await Promise.all(cookies.map(acquire));
+  expect(results.filter((r) => r.status === 201)).toHaveLength(1);
+  expect(results.filter((r) => r.status === 423)).toHaveLength(4);
 
-  const successes = outcomes.filter(Boolean).length;
-  expect(successes).toBeLessThanOrEqual(10);
-  expect(balance()).toBe(100000 + 10000 * successes);
-  expect(countRows("deposit")).toBe(successes);
+  const winner = results.findIndex((r) => r.status === 201);
+  await transaction("/api/transactions/deposit", cookies[winner], 10000).expect(200);
+
+  expect(getLock()).toBeNull();
+  expect(balance()).toBe(110000);
+  expect(countRows("deposit")).toBe(1);
 });
 ```
 
@@ -1082,7 +1117,13 @@ In `src/shared/constants.ts`:
 export const LOCK_RENEW_MS = 10_000;
 ```
 
-`src/server/config.ts` does not need `LOCK_RENEW_MS` — only the client uses it. The server only needs `LOCK_LEASE_MS`. No change to `config.ts` required.
+In `src/server/config.ts`, replace the local `export const LOCK_RENEW_MS = 10000;` literal with a re-export, so there is one source of truth:
+
+```ts
+export { LOCK_RENEW_MS } from "../shared/constants";
+```
+
+The existing `tests/server/config.test.ts` assertion (`LOCK_RENEW_MS === 10000`) still passes. The server only needs `LOCK_LEASE_MS` for the lock; `LOCK_RENEW_MS` lives in shared because the client times its renewals with it.
 
 In `src/client/messages.ts`:
 
@@ -1168,7 +1209,7 @@ git commit -m "feat: acquire, renew and release the lock from the client"
 - [ ] **Step 1: Run the whole suite**
 
 Run: `npm test`
-Expected: every test file passes, including the 5×20 acquire race and the concurrent-deposit test. If an old transaction test fails with `409 LOCK_NOT_HELD`, it was not migrated to the acquire-first helper.
+Expected: every test file passes, including the 5×20 acquire race and the five-session single-owner test. If an old transaction test fails with `409 LOCK_NOT_HELD`, it was not migrated to the acquire-first helper.
 
 - [ ] **Step 2: Build both projects**
 
