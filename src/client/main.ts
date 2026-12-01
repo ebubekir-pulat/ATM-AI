@@ -13,6 +13,7 @@ import {
   HttpError,
 } from "./api.js";
 import { connectRealtime, refreshSession } from "./realtime.js";
+import { renewOnce } from "./renewal.js";
 import { LOCK_RENEW_MS } from "../shared/constants.js";
 import {
   MSG_CHECKING, MSG_SIGNING_IN, MSG_NAME_TAKEN, MSG_CHECKING_ACCOUNT, KEEPALIVE_MS,
@@ -69,33 +70,14 @@ function startRenewal() {
   renewalTimer = window.setInterval(() => { void renew(); }, LOCK_RENEW_MS);
 }
 
-async function renew() {
-  // Ignore the tick unless we still need a renewal (e.g. drop one that
-  // was already in flight when ENTER was pressed or the screen changed).
-  if (state.screen !== "amount" || state.busy) return;
-  try {
-    const lock = await renewLock();
-    // Re-check after awaiting: ENTER may have been pressed while in flight,
-    // which would otherwise let a stale renewal fight the submitted transaction.
-    if (state.screen !== "amount" || state.busy) return;
-    dispatch({ type: "lock", lock });
-  } catch (e) {
-    // Re-check in the error path too: a rejection racing ENTER must not
-    // surface a stale LOCK_LOST message after a successful transaction.
-    if (state.screen !== "amount" || state.busy) return;
-    if (e instanceof HttpError && e.code === "LOCK_LOST") {
-      stopRenewal();
-      dispatch({
-        type: "message",
-        title: "NOT COMPLETED",
-        body: "Your transaction session expired. Nothing was changed.",
-      });
-    } else if (e instanceof HttpError && e.status === 401) {
-      stopRenewal();
-      handle401();
-    }
-    // NETWORK or anything else: return; the next tick retries.
-  }
+function renew(): void {
+  void renewOnce({
+    renewLock,
+    getState: () => state,
+    dispatch,
+    stop: stopRenewal,
+    onAuthLost: handle401,
+  });
 }
 
 async function startTransaction(mode: "withdraw" | "deposit") {

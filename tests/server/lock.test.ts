@@ -128,4 +128,36 @@ describe("lock manager", () => {
     expect(sweepExpired()).toBe(true);  // the sweeper must still broadcast once
     expect(sweepExpired()).toBe(false);
   });
+
+  it("release after expiry is a no-op that still reports the expiry once", () => {
+    acquire(A, "ALICE");
+    vi.advanceTimersByTime(LOCK_LEASE_MS);
+    expect(release(A)).toBe(false);
+    expect(getLock()).toBeNull();
+    expect(sweepExpired()).toBe(true);
+    expect(sweepExpired()).toBe(false);
+  });
+
+  it("expiredOnRead does not leak into a new lock", () => {
+    acquire(A, "ALICE");
+    vi.advanceTimersByTime(LOCK_LEASE_MS);
+    expect(isLockOwner(A)).toBe(false); // read drops the expired lock, sets the flag
+    expect(acquire(B, "BLAKE").ownerSessionId).toBe(B); // successful acquire clears it
+    expect(sweepExpired()).toBe(false);
+  });
+
+  it("a successful release of a live lock clears the expired flag", () => {
+    acquire(A, "ALICE");
+    expect(release(A)).toBe(true);
+    expect(acquire(B, "BLAKE").ownerSessionId).toBe(B);
+    expect(sweepExpired()).toBe(false);
+  });
+
+  it("renew throwing LOCK_LOST after expiry leaves the sweep notice set once", () => {
+    acquire(A, "ALICE");
+    vi.advanceTimersByTime(LOCK_LEASE_MS);
+    expect(() => renew(A)).toThrowError(expect.objectContaining({ code: "LOCK_LOST" }));
+    expect(sweepExpired()).toBe(true);
+    expect(sweepExpired()).toBe(false);
+  });
 });

@@ -50,7 +50,8 @@ export function renew(sessionId: string, nowMs: number = Date.now()): LockInfo {
 }
 
 export function release(sessionId: string): boolean {
-  if (lock === null || lock.ownerSessionId !== sessionId) {
+  const current = read(Date.now());
+  if (current === null || current.ownerSessionId !== sessionId) {
     return false;
   }
   lock = null;
