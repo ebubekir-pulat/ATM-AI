@@ -7,6 +7,7 @@ beforeEach(() => {
 afterEach(() => {
   delete process.env.PORT;
   delete process.env.INITIAL_BALANCE_CENTS;
+  delete process.env.LOCK_LEASE_MS;
 });
 
 describe("config", () => {
@@ -35,9 +36,11 @@ describe("config", () => {
   it("reads overrides from the environment", async () => {
     process.env.PORT = "4000";
     process.env.INITIAL_BALANCE_CENTS = "250";
+    process.env.LOCK_LEASE_MS = "2000";
     const config = await import("../../src/server/config");
     expect(config.PORT).toBe(4000);
     expect(config.INITIAL_BALANCE_CENTS).toBe(250);
+    expect(config.LOCK_LEASE_MS).toBe(2000);
   });
 
   it("lists only non-internal IPv4 LAN addresses", async () => {
