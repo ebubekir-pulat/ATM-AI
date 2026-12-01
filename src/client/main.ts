@@ -9,17 +9,14 @@ import { resolve, shownText } from "./ui/multitap.js";
 import { formatCents } from "./ui/money.js";
 import {
   currentSession, getAccount, login, logout, nameAvailable, withdraw, deposit,
+  acquireLock, renewLock, releaseLock,
   HttpError,
 } from "./api.js";
 import { connectRealtime, refreshSession } from "./realtime.js";
+import { LOCK_RENEW_MS } from "../shared/constants.js";
 import {
-  MSG_CHECKING, MSG_SIGNING_IN, MSG_NAME_TAKEN, KEEPALIVE_MS,
+  MSG_CHECKING, MSG_SIGNING_IN, MSG_NAME_TAKEN, MSG_CHECKING_ACCOUNT, KEEPALIVE_MS,
 } from "./messages.js";
-
-// Slice 07 replaces these no-ops with real lock calls.
-function acquireLockPlaceholder(): void {}
-function clearLockRenewalPlaceholder(): void {}
-function releaseLockPlaceholder(): void {}
 
 const app = document.getElementById("app")!;
 const displayRoot = document.createElement("div");
@@ -29,6 +26,7 @@ app.appendChild(displayRoot);
 let state = createInitialState();
 let availabilityTimer: number | null = null;
 let lastAvailabilityName = "";
+let renewalTimer: number | null = null;
 
 const keypad = createKeypad((key) => {
   if (state.busy) return;
@@ -56,7 +54,70 @@ function render() {
 
 function dispatch(action: Action) {
   state = reduce(state, action);
+  // A renewal timer exists only while the amount screen is showing.
+  if (state.screen !== "amount") stopRenewal();
   render();
+}
+
+function stopRenewal() {
+  if (renewalTimer !== null) window.clearInterval(renewalTimer);
+  renewalTimer = null;
+}
+
+function startRenewal() {
+  stopRenewal();
+  renewalTimer = window.setInterval(() => { void renew(); }, LOCK_RENEW_MS);
+}
+
+async function renew() {
+  // Ignore the tick unless we still need a renewal (e.g. drop one that
+  // was already in flight when ENTER was pressed or the screen changed).
+  if (state.screen !== "amount" || state.busy) return;
+  try {
+    const lock = await renewLock();
+    // Re-check after awaiting: ENTER may have been pressed while in flight,
+    // which would otherwise let a stale renewal fight the submitted transaction.
+    if (state.screen !== "amount" || state.busy) return;
+    dispatch({ type: "lock", lock });
+  } catch (e) {
+    // Re-check in the error path too: a rejection racing ENTER must not
+    // surface a stale LOCK_LOST message after a successful transaction.
+    if (state.screen !== "amount" || state.busy) return;
+    if (e instanceof HttpError && e.code === "LOCK_LOST") {
+      stopRenewal();
+      dispatch({
+        type: "message",
+        title: "NOT COMPLETED",
+        body: "Your transaction session expired. Nothing was changed.",
+      });
+    } else if (e instanceof HttpError && e.status === 401) {
+      stopRenewal();
+      handle401();
+    }
+    // NETWORK or anything else: return; the next tick retries.
+  }
+}
+
+async function startTransaction(mode: "withdraw" | "deposit") {
+  dispatch({ type: "busy", isBusy: true });
+  dispatch({ type: "banner", message: MSG_CHECKING_ACCOUNT });
+  try {
+    const lock = await acquireLock();
+    dispatch({ type: "lock", lock });
+    dispatch({ type: "amountMode", mode });
+    startRenewal();
+  } catch (e) {
+    if (e instanceof HttpError && e.status === 401) {
+      handle401();
+    } else {
+      dispatch({
+        type: "banner",
+        message: e instanceof HttpError ? e.message : "Cannot reach the ATM server.",
+      });
+    }
+  } finally {
+    dispatch({ type: "busy", isBusy: false });
+  }
 }
 
 function handle401() {
@@ -202,7 +263,11 @@ async function submitAmount() {
 }
 
 async function handleMessageContinue() {
-  releaseLockPlaceholder();
+  try {
+    await releaseLock();
+  } catch {
+    // idempotent no-op; the server has already released in `finally`
+  }
   dispatch({ type: "dismissMessage" });
   await loadAccount();
 }
@@ -215,13 +280,17 @@ function handleKey(key: Key) {
   if (state.screen === "amount" && key === "enter") {
     dispatch({ type: "key", key });
     if (state.amountDigits.length > 0 && Number(state.amountDigits) > 0) {
-      clearLockRenewalPlaceholder();
+      // Stop renewing in the same tick, before the request leaves the browser.
+      stopRenewal();
       void submitAmount();
     }
     return;
   }
   if (state.screen === "amount" && key === "back" && state.amountDigits.length === 0) {
-    releaseLockPlaceholder();
+    // Cancel with the mode so the server can record why; never block returning home.
+    const mode = state.amountMode;
+    stopRenewal();
+    void releaseLock(mode ?? undefined).catch(() => {});
   }
   if (state.screen === "message" && key === "enter") {
     void handleMessageContinue();
@@ -232,8 +301,8 @@ function handleKey(key: Key) {
 }
 
 setHomeCallbacks({
-  onWithdraw: () => { acquireLockPlaceholder(); dispatch({ type: "amountMode", mode: "withdraw" }); },
-  onDeposit: () => { acquireLockPlaceholder(); dispatch({ type: "amountMode", mode: "deposit" }); },
+  onWithdraw: () => { void startTransaction("withdraw"); },
+  onDeposit: () => { void startTransaction("deposit"); },
   onSignOut: () => { void handleSignOut(); },
 });
 
