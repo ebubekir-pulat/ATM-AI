@@ -5,7 +5,8 @@ import { requireSession } from "../requireSession";
 import { createSession, getSession, destroySession, readSessionId, findSessionByName } from "../../sessions";
 import { ensureName } from "../../names";
 import { recordEvent } from "../../activity";
-import { broadcastActivity } from "../../realtime";
+import { broadcastActivity, broadcastLockState } from "../../realtime";
+import { release } from "../../lock";
 import { SESSION_COOKIE } from "../../config";
 
 const NAME_REGEX = /^[A-Z]{3,20}$/;
@@ -116,6 +117,11 @@ export function createSessionRouter(db: Database.Database): Router {
           return entry;
         })();
         broadcastActivity(entry);
+        // Sign-out while holding the transaction lock releases it silently:
+        // the logout row above is the only activity entry.
+        if (release(sessionId)) {
+          broadcastLockState();
+        }
       }
       // If session already gone, still 204, no event
     }
