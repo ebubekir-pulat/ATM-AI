@@ -17,6 +17,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  clearSessions();
   resetLock();
   db.close();
 });

@@ -39,6 +39,7 @@ afterEach(async () => {
   await new Promise<void>((resolve) => io.close(() => resolve()));
   db.close();
   vi.useRealTimers();
+  clearSessions();
   resetLock();
 });
 
