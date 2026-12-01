@@ -2,7 +2,8 @@ import http from "node:http";
 import { openDatabase } from "./db";
 import { createApp } from "./app";
 import { sweepSessions } from "./sessions";
-import { attachRealtime } from "./realtime";
+import { attachRealtime, broadcastLockState } from "./realtime";
+import { releaseAllForSession, sweepExpired } from "./lock";
 import { DB_PATH, HOST, LAN_URLS, PORT } from "./config";
 
 const db = openDatabase(DB_PATH);
@@ -10,9 +11,16 @@ const app = createApp({ db });
 const server = http.createServer(app);
 const io = attachRealtime(server, { db });
 
-// Sweep sessions every 5 seconds
+// Sweep expired lock leases every second
 setInterval(() => {
-  sweepSessions();
+  if (sweepExpired()) broadcastLockState();
+}, 1000);
+
+// Sweep sessions every 5 seconds, releasing locks of swept sessions
+setInterval(() => {
+  for (const session of sweepSessions()) {
+    if (releaseAllForSession(session.id)) broadcastLockState();
+  }
 }, 5000);
 
 server.on("error", (error: NodeJS.ErrnoException) => {

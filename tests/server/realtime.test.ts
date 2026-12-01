@@ -10,23 +10,8 @@ import { getAccount } from "../../src/server/account";
 import { clearSessions, sweepSessions } from "../../src/server/sessions";
 import { SESSION_GRACE_MS } from "../../src/server/config";
 import { attachRealtime } from "../../src/server/realtime";
+import { acquire, getLock, resetLock } from "../../src/server/lock";
 import type { Account, ActivityEntry, LockState } from "../../src/shared/types";
-
-// A held lock as the slice-07 LockManager will report it. Until then the
-// realtime module takes the lock reader as a dependency.
-let heldLock: { ownerSessionId: string; ownerName: string; expiresAtMs: number } | null = null;
-
-function lockStateFor(sessionId: string | null): LockState {
-  if (!heldLock) {
-    return { locked: false, ownerName: null, isMine: false, expiresAtMs: null };
-  }
-  return {
-    locked: true,
-    ownerName: heldLock.ownerName,
-    isMine: sessionId === heldLock.ownerSessionId,
-    expiresAtMs: heldLock.expiresAtMs,
-  };
-}
 
 let db: Database.Database;
 let app: ReturnType<typeof createApp>;
@@ -37,11 +22,11 @@ const clients: ClientSocket[] = [];
 
 beforeEach(async () => {
   clearSessions();
-  heldLock = null;
+  resetLock();
   db = openDatabase(":memory:");
   app = createApp({ db });
   server = http.createServer(app);
-  io = attachRealtime(server, { db, lockStateFor });
+  io = attachRealtime(server, { db });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   port = (server.address() as AddressInfo).port;
 });
@@ -54,6 +39,7 @@ afterEach(async () => {
   await new Promise<void>((resolve) => io.close(() => resolve()));
   db.close();
   vi.useRealTimers();
+  resetLock();
 });
 
 function connect(cookie?: string): ClientSocket {
@@ -125,7 +111,7 @@ describe("realtime broadcasts", () => {
     const loggedIn = connect(cookie);
     await Promise.all([once(anonymous, "connect"), once(loggedIn, "connect")]);
 
-    heldLock = { ownerSessionId: sessionId, ownerName: "SIMON", expiresAtMs: Date.now() + 30000 };
+    acquire(sessionId, "SIMON");
     const anonymousLock = once<{ lock: LockState }>(anonymous, "lock:updated");
     const loggedInLock = once<{ lock: LockState }>(loggedIn, "lock:updated");
     const { broadcastLockState } = await import("../../src/server/realtime");
@@ -136,6 +122,35 @@ describe("realtime broadcasts", () => {
     expect(mine.isMine).toBe(true);
     expect(theirs.isMine).toBe(false);
     expect(theirs.ownerName).toBe("SIMON");
+  });
+
+  it("frees the lock when the owning session's last socket disconnects", async () => {
+    const { cookie, sessionId } = await login("SIMON");
+    const socket = connect(cookie);
+    await once(socket, "connect");
+
+    acquire(sessionId, "SIMON");
+    expect(getLock()?.ownerSessionId).toBe(sessionId);
+
+    socket.close();
+    await new Promise<void>((resolve) => setTimeout(resolve, 20));
+    expect(getLock()).toBeNull();
+  });
+
+  it("keeps the lock while one of two tabs remains open", async () => {
+    const { cookie, sessionId } = await login("SIMON");
+    const first = connect(cookie);
+    const second = connect(cookie);
+    await Promise.all([once(first, "connect"), once(second, "connect")]);
+
+    acquire(sessionId, "SIMON");
+    first.close();
+    await new Promise<void>((resolve) => setTimeout(resolve, 20));
+    expect(getLock()).not.toBeNull();
+
+    second.close();
+    await new Promise<void>((resolve) => setTimeout(resolve, 20));
+    expect(getLock()).toBeNull();
   });
 
   it("accepts a malformed cookie and reports no lock ownership", async () => {

@@ -4,17 +4,13 @@ import { Server } from "socket.io";
 import type { Account, ActivityEntry, LockState } from "../shared/types";
 import { getAccount } from "./account";
 import { getSession, readSessionId, setSessionSockets } from "./sessions";
+import { getLockState, release } from "./lock";
 
-/**
- * Lock reader used for `lock:updated`. Slice 07 replaces the default with the
- * real LockManager; the broadcast loop below does not change.
- */
+/** Lock reader used for `lock:updated`. */
 type LockStateFor = (sessionId: string | null) => LockState;
 
-const NO_LOCK: LockState = { locked: false, ownerName: null, isMine: false, expiresAtMs: null };
-
 let io: Server | null = null;
-let lockStateFor: LockStateFor = () => NO_LOCK;
+let lockStateFor: LockStateFor = getLockState;
 
 /** sessionId -> connected socket ids; presence drives session lifetime. */
 const socketsBySession = new Map<string, Set<string>>();
@@ -23,9 +19,9 @@ export function attachRealtime(
   server: http.Server,
   deps: { db: Database.Database; lockStateFor?: LockStateFor },
 ): Server {
-  if (deps.lockStateFor) {
-    lockStateFor = deps.lockStateFor;
-  }
+  // Every attach gets the real reader unless a test injects one; nothing leaks
+  // from a previous attach.
+  lockStateFor = deps.lockStateFor ?? getLockState;
 
   const serverIo = new Server(server, { cors: { origin: true } });
   io = serverIo;
@@ -64,6 +60,10 @@ export function attachRealtime(
       }
       socketsBySession.delete(liveSessionId);
       setSessionSockets(liveSessionId, 0); // starts the grace countdown
+      // The session's last socket is gone: free any held lock. No log entry.
+      if (release(liveSessionId)) {
+        broadcastLockState();
+      }
     });
   });
 
