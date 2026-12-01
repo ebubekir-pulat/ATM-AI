@@ -1,4 +1,5 @@
 import { AppState } from "../state.js";
+import { MSG_CHECKING_ACCOUNT } from "../messages.js";
 import { ViewModel, ActionViewModel } from "../ui/display.js";
 import { formatCents } from "../ui/money.js";
 
@@ -36,9 +37,17 @@ export function homeView(state: AppState): ViewModel {
     },
   ];
 
+  const lockBanner = state.lock?.locked
+    ? state.lock.isMine
+      ? "You have the account for this transaction."
+      : `${state.lock.ownerName ?? ""} is transacting…`
+    : null;
+
   return {
     title: `WELCOME, ${state.userName || ""}`,
     lines: ["Balance", formatCents(state.balanceCents)],
+    banner: state.banner ?? lockBanner,
+    status: state.banner && state.banner !== MSG_CHECKING_ACCOUNT ? "error" : "info",
     connection: state.connection,
     actions,
   };

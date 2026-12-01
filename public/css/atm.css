@@ -84,6 +84,7 @@ html, body {
   padding: 8px 12px;
   border-radius: 8px;
   font-size: 0.875rem;
+  overflow-wrap: anywhere;
 }
 
 .atm__banner--info { background: #1e3a5f; color: #7eb8ff; }

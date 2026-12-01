@@ -90,7 +90,7 @@ export function reduce(state: AppState, action: Action): AppState {
 
     case "login":
       // Server confirmed: go home with a clean entry (spec §4 "reset input").
-      return { ...state, userName: action.userName, screen: "home", input: createMultiTap(), banner: null };
+      return { ...state, userName: action.userName, screen: "home", input: createMultiTap(), banner: null, lock: null };
 
     case "logout":
       return {
@@ -101,6 +101,7 @@ export function reduce(state: AppState, action: Action): AppState {
         input: createMultiTap(),
         banner: "You are signed out.",
         busy: false,
+        lock: null,
       };
 
     case "busy":

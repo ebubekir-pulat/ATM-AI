@@ -44,3 +44,14 @@ test("activity action keeps only the last 20 entries", () => {
   expect(state.recentActivity[0].id).toBe(2);
   expect(state.recentActivity[19].id).toBe(21);
 });
+
+test("login and logout clear a stale lock", () => {
+  const lock = { locked: true, ownerName: "ALICE", isMine: true, expiresAtMs: 1234 };
+  let state = reduce(createInitialState(), { type: "lock", lock });
+  state = reduce(state, { type: "logout" });
+  expect(state.lock).toBeNull();
+
+  state = reduce(state, { type: "lock", lock });
+  state = reduce(state, { type: "login", userName: "ALICE" });
+  expect(state.lock).toBeNull();
+});

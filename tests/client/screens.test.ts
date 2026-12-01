@@ -101,3 +101,37 @@ test("homeView carries the connection status", () => {
   state.connection = "offline";
   expect(homeView(state).connection).toBe("offline");
 });
+
+test("home banner names another holder and leaves the buttons enabled", () => {
+  const state = homeState({
+    lock: { locked: true, ownerName: "BLAKE", isMine: false, expiresAtMs: 1 },
+  });
+  const vm = homeView(state);
+  expect(vm.banner).toBe("BLAKE is transacting…");
+  expect(vm.status).toBe("info");
+  expect(vm.actions?.every((action) => !action.disabled)).toBe(true);
+});
+
+test("home banner confirms our lock", () => {
+  const state = homeState({
+    lock: { locked: true, ownerName: "ALICE", isMine: true, expiresAtMs: 1 },
+  });
+  expect(homeView(state).banner).toBe("You have the account for this transaction.");
+});
+
+test("the checking banner stays informational while acquiring", () => {
+  const state = homeState({ busy: true, banner: "Checking the account…" });
+  const vm = homeView(state);
+  expect(vm.banner).toBe("Checking the account…");
+  expect(vm.status).toBe("info");
+});
+
+test("a server refusal message wins over the lock banner", () => {
+  const state = homeState({
+    lock: { locked: true, ownerName: "BLAKE", isMine: false, expiresAtMs: 1 },
+    banner: "Another transaction is in progress (BLAKE). Try again in a moment.",
+  });
+  const vm = homeView(state);
+  expect(vm.banner).toBe("Another transaction is in progress (BLAKE). Try again in a moment.");
+  expect(vm.status).toBe("error");
+});
