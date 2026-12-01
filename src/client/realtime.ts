@@ -1,7 +1,7 @@
 import type { ManagerOptions, Socket, SocketOptions } from "socket.io-client";
 import type { Account, ActivityEntry, LockState } from "../shared/types.js";
 import type { Connection } from "./state.js";
-import { getAccount } from "./api.js";
+import { getAccount, getLock } from "./api.js";
 
 // /socket.io/socket.io.js (loaded by index.html) defines the global.
 declare const io: {
@@ -27,11 +27,12 @@ export function connectRealtime(handlers: RealtimeHandlers): void {
     handlers.onStatus("connected");
     // The cookie is read during the handshake only, so a reconnect repairs
     // anything missed (including a login in this tab) with one re-fetch.
-    void getAccount()
-      .then(handlers.onAccount)
-      .catch(() => {
-        // Not logged in, or the server blipped; the next event repairs it.
-      });
+    void Promise.all([
+      getAccount().then(handlers.onAccount),
+      getLock().then(handlers.onLock),
+    ]).catch(() => {
+      // Not logged in, or the server blipped; the next event repairs it.
+    });
   });
 
   current.on("disconnect", () => handlers.onStatus("connecting"));

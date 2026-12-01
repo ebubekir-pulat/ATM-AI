@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { currentSession, getAccount, login, logout, deposit, withdraw, HttpError } from "../../src/client/api";
+import { currentSession, getAccount, login, logout, deposit, withdraw, HttpError, getLock, acquireLock, renewLock, releaseLock } from "../../src/client/api";
 
 function jsonResponse(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), {
@@ -89,5 +89,41 @@ describe("api", () => {
     expect(err).toBeInstanceOf(HttpError);
     expect((err as HttpError).code).toBe("NAME_TAKEN");
     expect((err as HttpError).status).toBe(409);
+  });
+
+  it("getLock unwraps { lock }", async () => {
+    const lock = { locked: true, ownerName: "ALICE", isMine: false, expiresAtMs: 1 };
+    fetchMock().mockResolvedValue(jsonResponse(200, { lock }));
+    expect(await getLock()).toEqual(lock);
+    expect(fetchMock().mock.calls[0][0]).toBe("/api/lock");
+  });
+
+  it("acquireLock POSTs /api/lock", async () => {
+    const lock = { locked: true, ownerName: "ALICE", isMine: true, expiresAtMs: 1 };
+    fetchMock().mockResolvedValue(jsonResponse(201, { lock }));
+    expect(await acquireLock()).toEqual(lock);
+    expect(fetchMock().mock.calls[0][0]).toBe("/api/lock");
+    expect(fetchMock().mock.calls[0][1]?.method).toBe("POST");
+  });
+
+  it("renewLock POSTs /api/lock/renew", async () => {
+    const lock = { locked: true, ownerName: "ALICE", isMine: true, expiresAtMs: 2 };
+    fetchMock().mockResolvedValue(jsonResponse(200, { lock }));
+    expect(await renewLock()).toEqual(lock);
+    expect(fetchMock().mock.calls[0][0]).toBe("/api/lock/renew");
+    expect(fetchMock().mock.calls[0][1]?.method).toBe("POST");
+  });
+
+  it("releaseLock DELETEs /api/lock and passes the cancel mode", async () => {
+    fetchMock().mockResolvedValue(new Response(null, { status: 204 }));
+
+    await releaseLock();
+    expect(fetchMock().mock.calls[0][0]).toBe("/api/lock");
+    expect(fetchMock().mock.calls[0][1]?.method).toBe("DELETE");
+
+    fetchMock().mockClear();
+    await releaseLock("deposit");
+    expect(fetchMock().mock.calls[0][0]).toBe("/api/lock?cancelled=deposit");
+    expect(fetchMock().mock.calls[0][1]?.method).toBe("DELETE");
   });
 });

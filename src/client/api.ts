@@ -1,4 +1,4 @@
-import type { Account, Session } from "../shared/types.js";
+import type { Account, LockState, Session } from "../shared/types.js";
 
 export class HttpError extends Error {
   constructor(
@@ -99,4 +99,25 @@ export async function deposit(amountCents: number): Promise<Account> {
     body: JSON.stringify({ amountCents }),
   });
   return body.account;
+}
+
+// Slice 07: transaction lock. The server wraps payloads: { lock: {...} }.
+export async function getLock(): Promise<LockState> {
+  const body = await request<{ lock: LockState }>("/api/lock");
+  return body.lock;
+}
+
+export async function acquireLock(): Promise<LockState> {
+  const body = await request<{ lock: LockState }>("/api/lock", { method: "POST" });
+  return body.lock;
+}
+
+export async function renewLock(): Promise<LockState> {
+  const body = await request<{ lock: LockState }>("/api/lock/renew", { method: "POST" });
+  return body.lock;
+}
+
+export async function releaseLock(cancelled?: "withdraw" | "deposit"): Promise<void> {
+  const query = cancelled ? `?cancelled=${cancelled}` : "";
+  await request(`/api/lock${query}`, { method: "DELETE" });
 }
