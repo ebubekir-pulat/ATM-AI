@@ -7,7 +7,7 @@ reload, and a small dot in the frame shows whether the connection is live.
 
 ## Implemented so far
 
-Slices 01–06 of the specification are done:
+Slices 01–07 of the specification are done:
 
 - **01** — core contracts: money in integer cents, SQLite storage, HTTP error shape.
 - **02** — database, account and activity log.
@@ -18,8 +18,11 @@ Slices 01–06 of the specification are done:
   a reconnect re-fetch so a browser repairs its own state, and the connection dot.
 - **06** — deposit and withdraw: amount entry, atomic balance updates, and
   success/failure entries in the activity log.
+- **07** — transaction lock: one session at a time can deposit or withdraw; the
+  owner's name is shown to everyone else, and the lease frees itself if a browser
+  disappears.
 
-Later slices (locks, AI assistant, …) are **not** implemented yet.
+Later slices (AI assistant, …) are **not** implemented yet.
 
 ## Tech stack
 
@@ -47,6 +50,6 @@ npm test
 
 - The database lives at `data/atm.db` and is created and seeded on first start.
 - Environment variables: `PORT` (default `3000`), `HOST` (default `0.0.0.0`),
-  `DB_PATH` (default `data/atm.db`), `INITIAL_BALANCE_CENTS` (default `100000`), and
-  `SESSION_GRACE_MS` (default `60000`).
+  `DB_PATH` (default `data/atm.db`), `INITIAL_BALANCE_CENTS` (default `100000`),
+  `SESSION_GRACE_MS` (default `60000`), and `LOCK_LEASE_MS` (default `30000`).
 - `data/`, `dist/` and `public/js/` are generated and not committed.
