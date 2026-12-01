@@ -37,7 +37,11 @@ export function createTransactionsRouter(db: Database.Database): Router {
           // The entry was already committed by the account transaction.
           // INVALID_AMOUNT never reaches here: parseAmountCents rejects it first.
           if (result.entry !== null) {
-            broadcastActivity(result.entry);
+            try {
+              broadcastActivity(result.entry);
+            } catch (err) {
+              console.error(err);
+            }
           }
           throw new ApiError(400, result.code, result.message);
         }
@@ -57,7 +61,11 @@ export function createTransactionsRouter(db: Database.Database): Router {
         res.json({ account: result.account });
       } finally {
         release(session.id);
-        broadcastLockState();
+        try {
+          broadcastLockState();
+        } catch (err) {
+          console.error(err);
+        }
       }
     };
   }

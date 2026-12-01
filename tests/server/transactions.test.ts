@@ -5,7 +5,7 @@ import { createApp } from "../../src/server/app";
 import { openDatabase } from "../../src/server/db";
 import { clearSessions } from "../../src/server/sessions";
 import { resetLock } from "../../src/server/lock";
-import { broadcastAccount } from "../../src/server/realtime";
+import { broadcastAccount, broadcastActivity, broadcastLockState } from "../../src/server/realtime";
 
 vi.mock("../../src/server/realtime", () => ({
   broadcastAccount: vi.fn(),
@@ -116,6 +116,30 @@ describe("POST /api/transactions/withdraw", () => {
 
     expect(res.status).toBe(200);
     expect(res.body.account.balanceCents).toBe(50000);
+  });
+
+  it("still returns 200 when the post-response lock-state broadcast fails", async () => {
+    const cookie = await loginCookie();
+    await acquireLock(cookie);
+    vi.mocked(broadcastLockState).mockImplementationOnce(() => {
+      throw new Error("broadcast unavailable");
+    });
+    const res = await request(app).post("/api/transactions/withdraw").set("Cookie", cookie).send({ amountCents: 50000 });
+
+    expect(res.status).toBe(200);
+    expect(res.body.account.balanceCents).toBe(50000);
+  });
+
+  it("still returns the handled 400 when the failure-path broadcast throws", async () => {
+    const cookie = await loginCookie();
+    vi.mocked(broadcastActivity).mockImplementationOnce(() => {
+      throw new Error("broadcast unavailable");
+    });
+    const res = await postTransaction("/api/transactions/withdraw", cookie, { amountCents: 100001 });
+
+    expect(res.status).toBe(400);
+    expect(res.body.error.code).toBe("INSUFFICIENT_FUNDS");
+    expect(balance()).toBe(100000);
   });
 
   it("twenty sequential 30000 withdrawals → three 200s, seventeen 400s, final balance 10000", async () => {
