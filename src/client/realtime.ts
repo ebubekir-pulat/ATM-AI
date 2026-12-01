@@ -18,6 +18,10 @@ export interface RealtimeHandlers {
 
 let socket: Socket | null = null;
 
+const SESSION_CHANNEL_NAME = "atm-session";
+const sessionChannel = new BroadcastChannel(SESSION_CHANNEL_NAME);
+sessionChannel.onmessage = () => refreshSession();
+
 /** Thin adapter: parses nothing, keeps no state. */
 export function connectRealtime(handlers: RealtimeHandlers): void {
   const current = io({ reconnectionDelayMax: 3000 });
@@ -48,4 +52,9 @@ export function connectRealtime(handlers: RealtimeHandlers): void {
 export function refreshSession(): void {
   socket?.disconnect();
   socket?.connect();
+}
+
+/** Announce a session change (login/logout) so other tabs refresh their socket. */
+export function broadcastSessionChanged(): void {
+  sessionChannel.postMessage("session-changed");
 }

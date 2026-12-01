@@ -12,7 +12,7 @@ import {
   acquireLock, renewLock, releaseLock,
   HttpError,
 } from "./api.js";
-import { connectRealtime, refreshSession } from "./realtime.js";
+import { connectRealtime, refreshSession, broadcastSessionChanged } from "./realtime.js";
 import { renewOnce } from "./renewal.js";
 import { LOCK_RENEW_MS } from "../shared/constants.js";
 import {
@@ -191,6 +191,7 @@ async function handleLoginEnter() {
     dispatch({ type: "login", userName: result.userName });
     await loadAccount();
     await refreshSession();
+    broadcastSessionChanged();
   } catch (e) {
     // 409/400: show server message, stay on login, keep typed name
     dispatch({
@@ -208,6 +209,7 @@ async function handleSignOut() {
     await logout();
     dispatch({ type: "logout" }); // returns to login, banner "You are signed out."
     await refreshSession();
+    broadcastSessionChanged();
   } catch (e) {
     dispatch({
       type: "banner",

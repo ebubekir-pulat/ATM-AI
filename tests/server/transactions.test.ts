@@ -1,10 +1,17 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type Database from "better-sqlite3";
 import request from "supertest";
 import { createApp } from "../../src/server/app";
 import { openDatabase } from "../../src/server/db";
 import { clearSessions } from "../../src/server/sessions";
 import { resetLock } from "../../src/server/lock";
+import { broadcastAccount } from "../../src/server/realtime";
+
+vi.mock("../../src/server/realtime", () => ({
+  broadcastAccount: vi.fn(),
+  broadcastActivity: vi.fn(),
+  broadcastLockState: vi.fn(),
+}));
 
 let db: Database.Database;
 let app: ReturnType<typeof createApp>;
@@ -97,6 +104,18 @@ describe("POST /api/transactions/withdraw", () => {
       .all() as Array<{ amount_cents: number; balance_after_cents: number; reason: string }>;
     expect(failed).toHaveLength(1);
     expect(failed[0]).toEqual({ amount_cents: 100001, balance_after_cents: 100000, reason: "insufficient_funds" });
+  });
+
+  it("still returns 200 when the post-commit broadcast fails", async () => {
+    vi.mocked(broadcastAccount).mockImplementationOnce(() => {
+      throw new Error("broadcast unavailable");
+    });
+
+    const cookie = await loginCookie();
+    const res = await postTransaction("/api/transactions/withdraw", cookie, { amountCents: 50000 });
+
+    expect(res.status).toBe(200);
+    expect(res.body.account.balanceCents).toBe(50000);
   });
 
   it("twenty sequential 30000 withdrawals → three 200s, seventeen 400s, final balance 10000", async () => {

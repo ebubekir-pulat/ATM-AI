@@ -8,6 +8,8 @@ import { deposit, withdraw, type TxResult } from "../../account";
 import { isLockOwner, release } from "../../lock";
 import type { Session } from "../../sessions";
 
+// Broadcasts are best-effort; the HTTP response is the source of truth.
+
 function parseAmountCents(value: unknown): number {
   if (typeof value !== "number" || !Number.isInteger(value) || value <= 0 || value > MAX_AMOUNT_CENTS) {
     throw new ApiError(400, "INVALID_AMOUNT", "Enter a whole dollar amount.");
@@ -40,8 +42,18 @@ export function createTransactionsRouter(db: Database.Database): Router {
           throw new ApiError(400, result.code, result.message);
         }
 
-        broadcastAccount(result.account);
-        broadcastActivity(result.entry);
+        try {
+          broadcastAccount(result.account);
+        } catch (err) {
+          console.error(err);
+        }
+
+        try {
+          broadcastActivity(result.entry);
+        } catch (err) {
+          console.error(err);
+        }
+
         res.json({ account: result.account });
       } finally {
         release(session.id);
