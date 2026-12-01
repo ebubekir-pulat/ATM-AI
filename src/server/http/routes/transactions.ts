@@ -3,8 +3,10 @@ import type Database from "better-sqlite3";
 import { ApiError } from "../errors";
 import { requireSession } from "../requireSession";
 import { MAX_AMOUNT_CENTS } from "../../config";
-import { broadcastAccount, broadcastActivity } from "../../realtime";
+import { broadcastAccount, broadcastActivity, broadcastLockState } from "../../realtime";
 import { deposit, withdraw, type TxResult } from "../../account";
+import { isLockOwner, release } from "../../lock";
+import type { Session } from "../../sessions";
 
 function parseAmountCents(value: unknown): number {
   if (typeof value !== "number" || !Number.isInteger(value) || value <= 0 || value > MAX_AMOUNT_CENTS) {
@@ -20,21 +22,31 @@ export function createTransactionsRouter(db: Database.Database): Router {
     run: (db: Database.Database, userName: string, amountCents: number) => TxResult,
   ) {
     return (req: Request, res: Response): void => {
-      const amountCents = parseAmountCents(req.body?.amountCents);
-      const result = run(db, res.locals.session.userName, amountCents);
-
-      if (!result.ok) {
-        // The entry was already committed by the account transaction.
-        // INVALID_AMOUNT never reaches here: parseAmountCents rejects it first.
-        if (result.entry !== null) {
-          broadcastActivity(result.entry);
-        }
-        throw new ApiError(400, result.code, result.message);
+      const session = res.locals.session as Session;
+      if (!isLockOwner(session.id)) {
+        throw new ApiError(409, "LOCK_NOT_HELD", "Start the transaction again from the home screen.");
       }
 
-      broadcastAccount(result.account);
-      broadcastActivity(result.entry);
-      res.json({ account: result.account });
+      try {
+        const amountCents = parseAmountCents(req.body?.amountCents);
+        const result = run(db, session.userName, amountCents);
+
+        if (!result.ok) {
+          // The entry was already committed by the account transaction.
+          // INVALID_AMOUNT never reaches here: parseAmountCents rejects it first.
+          if (result.entry !== null) {
+            broadcastActivity(result.entry);
+          }
+          throw new ApiError(400, result.code, result.message);
+        }
+
+        broadcastAccount(result.account);
+        broadcastActivity(result.entry);
+        res.json({ account: result.account });
+      } finally {
+        release(session.id);
+        broadcastLockState();
+      }
     };
   }
 

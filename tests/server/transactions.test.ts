@@ -4,17 +4,21 @@ import request from "supertest";
 import { createApp } from "../../src/server/app";
 import { openDatabase } from "../../src/server/db";
 import { clearSessions } from "../../src/server/sessions";
+import { resetLock } from "../../src/server/lock";
 
 let db: Database.Database;
 let app: ReturnType<typeof createApp>;
 
 beforeEach(() => {
   clearSessions();
+  resetLock();
   db = openDatabase(":memory:");
   app = createApp({ db });
 });
 
 afterEach(() => {
+  clearSessions();
+  resetLock();
   db.close();
 });
 
@@ -23,7 +27,12 @@ async function loginCookie(name = "SIMON"): Promise<string> {
   return res.headers["set-cookie"][0].split(";")[0];
 }
 
-function postTransaction(path: string, cookie: string, body: unknown) {
+async function acquireLock(cookie: string): Promise<void> {
+  await request(app).post("/api/lock").set("Cookie", cookie).expect(201);
+}
+
+async function postTransaction(path: string, cookie: string, body: unknown) {
+  await acquireLock(cookie);
   return request(app).post(path).set("Cookie", cookie).send(body);
 }
 
@@ -53,7 +62,8 @@ describe("POST /api/transactions/withdraw", () => {
     { amountCents: null },
   ])("rejects malformed amount with 400 INVALID_AMOUNT and writes nothing", async (body) => {
     const cookie = await loginCookie();
-    const res = await postTransaction("/api/transactions/withdraw", cookie, body).expect(400);
+    const res = await postTransaction("/api/transactions/withdraw", cookie, body);
+    expect(res.status).toBe(400);
     expect(res.body.error.code).toBe("INVALID_AMOUNT");
     expect(res.body.error.message).toBe("Enter a whole dollar amount.");
     expect(res.headers["content-type"]).toContain("application/json");
@@ -65,7 +75,8 @@ describe("POST /api/transactions/withdraw", () => {
 
   it("withdraws 50000 → 200 with the new account, and GET /api/account agrees", async () => {
     const cookie = await loginCookie();
-    const res = await postTransaction("/api/transactions/withdraw", cookie, { amountCents: 50000 }).expect(200);
+    const res = await postTransaction("/api/transactions/withdraw", cookie, { amountCents: 50000 });
+    expect(res.status).toBe(200);
     expect(res.body.account.balanceCents).toBe(50000);
     expect(res.body.account.balanceFormatted).toBe("$500.00");
 
@@ -75,7 +86,8 @@ describe("POST /api/transactions/withdraw", () => {
 
   it("withdraw 100001 → 400 INSUFFICIENT_FUNDS, one withdraw_failed row, balance unchanged", async () => {
     const cookie = await loginCookie();
-    const res = await postTransaction("/api/transactions/withdraw", cookie, { amountCents: 100001 }).expect(400);
+    const res = await postTransaction("/api/transactions/withdraw", cookie, { amountCents: 100001 });
+    expect(res.status).toBe(400);
     expect(res.body.error.code).toBe("INSUFFICIENT_FUNDS");
     expect(res.body.error.message).toBe("That is more than the balance.");
     expect(balance()).toBe(100000);
@@ -105,30 +117,34 @@ describe("POST /api/transactions/withdraw", () => {
     expect(countRows("withdraw_failed")).toBe(17);
   });
 
-  it("twenty withdrawals via Promise.all → same counts and final balance, never negative", async () => {
+  it("twenty simultaneous withdrawals with one lock → one 200, nineteen 409", async () => {
     const cookie = await loginCookie();
+    await acquireLock(cookie);
     const results = await Promise.all(
-      Array.from({ length: 20 }, () => postTransaction("/api/transactions/withdraw", cookie, { amountCents: 30000 })),
+      Array.from({ length: 20 }, () =>
+        request(app).post("/api/transactions/withdraw").set("Cookie", cookie).send({ amountCents: 30000 }),
+      ),
     );
 
-    expect(results.filter((r) => r.status === 200)).toHaveLength(3);
-    expect(results.filter((r) => r.status === 400)).toHaveLength(17);
-    expect(balance()).toBe(10000);
-    expect(countRows("withdraw")).toBe(3);
-    expect(countRows("withdraw_failed")).toBe(17);
+    expect(results.filter((r) => r.status === 200)).toHaveLength(1);
+    expect(results.filter((r) => r.status === 409)).toHaveLength(19);
+    expect(balance()).toBe(70000);
+    expect(countRows("withdraw")).toBe(1);
   });
 });
 
 describe("POST /api/transactions/deposit", () => {
   it("deposit 10000 → 200, balance 110000", async () => {
     const cookie = await loginCookie();
-    const res = await postTransaction("/api/transactions/deposit", cookie, { amountCents: 10000 }).expect(200);
+    const res = await postTransaction("/api/transactions/deposit", cookie, { amountCents: 10000 });
+    expect(res.status).toBe(200);
     expect(res.body.account.balanceCents).toBe(110000);
   });
 
   it("deposit 1000001 → 400 AMOUNT_TOO_LARGE, one deposit_failed row, balance unchanged", async () => {
     const cookie = await loginCookie();
-    const res = await postTransaction("/api/transactions/deposit", cookie, { amountCents: 1000001 }).expect(400);
+    const res = await postTransaction("/api/transactions/deposit", cookie, { amountCents: 1000001 });
+    expect(res.status).toBe(400);
     expect(res.body.error.code).toBe("AMOUNT_TOO_LARGE");
     expect(res.body.error.message).toBe("Deposits are limited to $10,000.00 per transaction.");
     expect(balance()).toBe(100000);
