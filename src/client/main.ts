@@ -35,6 +35,7 @@ const assistantPanel = createAssistantPanel({
     return state.userName !== null;
   },
   onClose: () => assistantPanel.close(),
+  onAuthLost: handle401,
   onSend: async (message: string) => {
     const result = await askAssistant(message);
     return { reply: result.reply, evidence: result.evidence };

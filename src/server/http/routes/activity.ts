@@ -2,7 +2,7 @@ import { Router } from "express";
 import type Database from "better-sqlite3";
 import { requireSession } from "../requireSession";
 import { listEntries } from "../../activity";
-import type { ActivityEntry } from "../../shared/types";
+import type { ActivityEntry } from "../../../shared/types";
 
 function finiteNumber(value: unknown): number | undefined {
   const number = Number(value);

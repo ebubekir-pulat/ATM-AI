@@ -98,6 +98,40 @@ test("shows the thinking bubble and disables send while the reply is pending", a
   await vi.waitFor(() => expect(document.querySelector<HTMLButtonElement>(".atm-assistant-send")?.disabled).toBe(false));
 });
 
+test("routes a 401 to the session-ended path", async () => {
+  const onAuthLost = vi.fn();
+  const onClose = vi.fn();
+  const panel = createAssistantPanel({
+    isLoggedIn: true,
+    onClose,
+    onAuthLost,
+    onSend: async () => {
+      throw new HttpError(401, "NOT_AUTHENTICATED", "Session ended. Please log in again.");
+    },
+  });
+  panel.open();
+
+  sendViaInput("Who withdrew?");
+  await vi.waitFor(() => expect(onAuthLost).toHaveBeenCalled());
+});
+
+test("clicking the floating button opens the panel and the close button hides it", () => {
+  const panel = createAssistantPanel({
+    isLoggedIn: true,
+    onClose: () => panel.close(),
+    onSend: async () => ({ reply: "", evidence: [] }),
+  });
+  const panelEl = document.querySelector<HTMLElement>(".atm-assistant-panel")!;
+  expect(panelEl.hidden).toBe(true);
+
+  document.querySelector<HTMLButtonElement>('button[aria-label="Ask the AI assistant"]')!.click();
+  expect(panelEl.hidden).toBe(false);
+  expect(panelEl.textContent).toContain("ATM Assistant");
+
+  document.querySelector<HTMLButtonElement>(".atm-assistant-close")!.click();
+  expect(panelEl.hidden).toBe(true);
+});
+
 test("shows the unavailable copy when the send fails with a 503", async () => {
   makePanel({
     onSend: async () => {
@@ -108,7 +142,7 @@ test("shows the unavailable copy when the send fails with a 503", async () => {
   sendViaInput("Who made the last withdrawal?");
   await vi.waitFor(() =>
     expect(document.querySelector<HTMLElement>(".atm-assistant-panel")?.textContent).toContain(
-      "The assistant is unavailable now. Please try again.",
+      "The assistant is unavailable right now. Please try again.",
     ),
   );
 });

@@ -1,7 +1,8 @@
 import type Database from "better-sqlite3";
 import { AI_CONTEXT_LIMIT } from "./config";
 import { localMidnight } from "./time";
-import { listEntries, type ActivityEntry } from "./activity";
+import { listEntries } from "./activity";
+import type { ActivityEntry } from "../shared/types";
 
 const DAY_MS = 86_400_000;
 const HOUR_MS = 3_600_000;

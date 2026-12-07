@@ -1,8 +1,9 @@
 import type Database from "better-sqlite3";
 import { retrieve, type RetrieveFilters } from "./retrieval";
-import { RETRIEVE_ACTIVITY_TOOL, type ChatFn, type ChatMessage } from "./ollama";
+import { RETRIEVE_ACTIVITY_TOOL, chat, type ChatFn, type ChatMessage } from "./ollama";
 import { ApiError } from "./http/errors";
-import { listEntries, type ActivityEntry } from "./activity";
+import { listEntries } from "./activity";
+import type { ActivityEntry } from "../shared/types";
 
 const FALLBACK_REPLY = "I could not find that in the activity log.";
 const MAX_QUESTION_LENGTH = 500;
@@ -42,12 +43,21 @@ export async function answerQuestion(
   let evidence: ActivityEntry[] = [];
 
   for (let iteration = 0; iteration < MAX_ITERATIONS; iteration += 1) {
-    const response = await (opts.chatFn ?? chat)(messages, [RETRIEVE_ACTIVITY_TOOL]);
+    const response = await (opts?.chatFn ?? chat)(messages, [RETRIEVE_ACTIVITY_TOOL]);
 
     if (response.tool_calls && response.tool_calls.length > 0) {
+      // Ollama's tool-call protocol needs the assistant message carrying the
+      // calls in the history, immediately ahead of the tool result messages.
+      messages.push(response);
       for (const call of response.tool_calls) {
-        const filters = JSON.parse(call.function.arguments) as RetrieveFilters;
-        const result = retrieve(db, trimmed, filters, opts.nowMs);
+        if (call.function?.name !== "retrieve_activity") {
+          throw new ApiError(503, "ASSISTANT_UNAVAILABLE", "The assistant is unavailable right now.");
+        }
+        const filters = parseFilters(call.function.arguments);
+        if (filters === null) {
+          throw new ApiError(503, "ASSISTANT_UNAVAILABLE", "The assistant is unavailable right now.");
+        }
+        const result = retrieve(db, trimmed, filters, opts?.nowMs);
         evidence = result.entries;
         messages.push({
           role: "tool",
@@ -66,6 +76,21 @@ export async function answerQuestion(
   }
 
   return { reply: FALLBACK_REPLY, evidence };
+}
+
+function parseFilters(argumentsValue: unknown): RetrieveFilters | null {
+  if (typeof argumentsValue === "object" && argumentsValue !== null) {
+    return argumentsValue as RetrieveFilters;
+  }
+  if (typeof argumentsValue !== "string") {
+    return null;
+  }
+  try {
+    const parsed = JSON.parse(argumentsValue);
+    return typeof parsed === "object" && parsed !== null ? (parsed as RetrieveFilters) : null;
+  } catch {
+    return null;
+  }
 }
 
 function postProcessReply(content: string): string {

@@ -121,6 +121,17 @@ describe("retrieve", () => {
     expect(summary.withdrawalsCents).toBe(0);
   });
 
+  it("does not count a failed withdrawal as a successful one when its amount matches the filter", () => {
+    const failed = recordEvent(db, { eventType: "withdraw_failed", userName: "CHLOE", amountCents: 300000, balanceAfterCents: 150000, reason: "insufficient_funds" });
+    const nowMs = Date.now();
+
+    const { entries, summary } = retrieve(db, "q", { window: "24h", kind: "withdraw", amountCents: 300000 }, nowMs);
+
+    expect(entries).toEqual([failed]);
+    expect(summary.withdrawalCount).toBe(0);
+    expect(summary.withdrawalsCents).toBe(0);
+  });
+
   it("caps entries at the AI_CONTEXT_LIMIT ceiling", () => {
     const nowMs = seed();
     const { entries } = retrieve(db, "What happened?", { window: "today", limit: 500 }, nowMs);

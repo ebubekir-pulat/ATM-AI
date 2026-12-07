@@ -10,6 +10,7 @@ export interface AssistantReply {
 export interface AssistantPanelDeps {
   isLoggedIn: boolean;
   onClose: () => void;
+  onAuthLost?: () => void;
   onSend: (message: string) => Promise<AssistantReply>;
 }
 
@@ -120,6 +121,7 @@ export function createAssistantPanel(deps: AssistantPanelDeps): AssistantPanel {
 
   function open(): void {
     openState = true;
+    panel.hidden = false;
     error = null;
     if (!deps.isLoggedIn) {
       messages = [{ role: "assistant", text: MSG_ASSISTANT_LOGIN_PROMPT, evidence: [] }];
@@ -129,6 +131,7 @@ export function createAssistantPanel(deps: AssistantPanelDeps): AssistantPanel {
 
   function close(): void {
     openState = false;
+    panel.hidden = true;
   }
 
   function clear(): void {
@@ -156,6 +159,7 @@ export function createAssistantPanel(deps: AssistantPanelDeps): AssistantPanel {
     } catch (e) {
       busy = false;
       if (e instanceof HttpError && e.status === 401) {
+        deps.onAuthLost?.();
         close();
         deps.onClose();
         return;
@@ -167,6 +171,9 @@ export function createAssistantPanel(deps: AssistantPanelDeps): AssistantPanel {
     }
   }
 
+  button.addEventListener("click", () => {
+    open();
+  });
   sendButton.addEventListener("click", () => {
     void send();
   });

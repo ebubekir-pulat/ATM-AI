@@ -162,6 +162,8 @@ describe("answerQuestion", () => {
     const toolMessages = calls[1].filter((message) => message.role === "tool");
     expect(toolMessages).toHaveLength(1);
     expect(toolMessages[0]?.tool_call_id).toBe("call_1");
+    expect(calls[1].map((message) => message.role)).toEqual(["system", "user", "assistant", "tool"]);
+    expect(calls[1][2]?.tool_calls?.[0]?.id).toBe("call_1");
     expect(JSON.parse(toolMessages[0]?.content ?? "{}")).toEqual({
       currentBalanceCents: 100000,
       periodFromMs: nowMs - 86_400_000,
@@ -171,6 +173,34 @@ describe("answerQuestion", () => {
       withdrawalCount: 1,
       withdrawalsCents: 500000,
       entries: [entry],
+    });
+  });
+
+  it("accepts tool arguments supplied as an object", async () => {
+    const entry = recordEvent(db, { eventType: "withdraw", userName: "CHLOE", amountCents: 500000, balanceAfterCents: 100000 });
+    const nowMs = Date.now();
+    const { chatFn } = createFakeChat([
+      { role: "assistant", content: "", tool_calls: [{ id: "call_1", type: "function", function: { name: "retrieve_activity", arguments: { window: "24h" } as unknown as string } }] },
+      { role: "assistant", content: "CHLOE withdrew $5,000.00." },
+    ]);
+
+    const result = await answerQuestion(db, "Who withdrew?", { nowMs, chatFn });
+
+    expect(result.reply).toBe("CHLOE withdrew $5,000.00.");
+    expect(result.evidence).toEqual([entry]);
+  });
+
+  it("maps malformed tool arguments to the assistant-unavailable error", async () => {
+    recordEvent(db, { eventType: "login", userName: "CHLOE" });
+    const { chatFn } = createFakeChat([
+      toolCallResponse("call_1", "{not json"),
+      { role: "assistant", content: "should not be reached" },
+    ]);
+
+    await expect(answerQuestion(db, "What happened?", { chatFn })).rejects.toMatchObject({
+      status: 503,
+      code: "ASSISTANT_UNAVAILABLE",
+      message: "The assistant is unavailable right now.",
     });
   });
 

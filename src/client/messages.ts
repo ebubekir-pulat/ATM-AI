@@ -7,7 +7,7 @@ export const KEEPALIVE_MS = 20000;
 export const MSG_CHECKING_ACCOUNT = "Checking the account…";
 
 export const MSG_ASSISTANT_BUSY = "Thinking…";
-export const MSG_ASSISTANT_ERROR_UNAVAILABLE = "The assistant is unavailable now. Please try again.";
+export const MSG_ASSISTANT_ERROR_UNAVAILABLE = "The assistant is unavailable right now. Please try again.";
 export const MSG_ASSISTANT_LOGIN_PROMPT = "Log in to ask about the account.";
 export const MSG_ASSISTANT_CANNOT_REACH = "Cannot reach the ATM server.";
 export const MSG_ASSISTANT_FALLBACK = "I could not find that in the activity log.";
