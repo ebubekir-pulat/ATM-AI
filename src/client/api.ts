@@ -1,4 +1,4 @@
-import type { Account, LockState, Session } from "../shared/types.js";
+import type { Account, ActivityEntry, LockState, Session } from "../shared/types.js";
 
 export class HttpError extends Error {
   constructor(
@@ -120,4 +120,17 @@ export async function renewLock(): Promise<LockState> {
 export async function releaseLock(cancelled?: "withdraw" | "deposit"): Promise<void> {
   const query = cancelled ? `?cancelled=${cancelled}` : "";
   await request(`/api/lock${query}`, { method: "DELETE" });
+}
+
+export async function getActivity(): Promise<ActivityEntry[]> {
+  const body = await request<{ entries: ActivityEntry[] }>("/api/activity");
+  return body.entries;
+}
+
+export async function askAssistant(message: string): Promise<{ reply: string; evidence: ActivityEntry[] }> {
+  const body = await request<{ reply: string; evidence: ActivityEntry[] }>("/api/assistant/chat", {
+    method: "POST",
+    body: JSON.stringify({ message }),
+  });
+  return { reply: body.reply, evidence: body.evidence };
 }

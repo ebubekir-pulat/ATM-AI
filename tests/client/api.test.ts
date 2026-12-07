@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { currentSession, getAccount, login, logout, deposit, withdraw, HttpError, getLock, acquireLock, renewLock, releaseLock } from "../../src/client/api";
+import { currentSession, getAccount, login, logout, deposit, withdraw, HttpError, getLock, acquireLock, renewLock, releaseLock, getActivity, askAssistant } from "../../src/client/api";
 
 function jsonResponse(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), {
@@ -125,5 +125,32 @@ describe("api", () => {
     await releaseLock("deposit");
     expect(fetchMock().mock.calls[0][0]).toBe("/api/lock?cancelled=deposit");
     expect(fetchMock().mock.calls[0][1]?.method).toBe("DELETE");
+  });
+
+  it("getActivity unwraps { entries } from GET /api/activity", async () => {
+    const entries = [{
+      id: 1,
+      eventType: "login" as const,
+      userName: "SIMON",
+      amountCents: null,
+      balanceAfterCents: null,
+      reason: null,
+      timestampMs: 1763200000000,
+      localDate: "2026-11-15",
+      localTime: "12:40:00",
+      message: "SIMON: Logged in at 12:40:00",
+    }];
+    fetchMock().mockResolvedValue(jsonResponse(200, { entries }));
+    expect(await getActivity()).toEqual(entries);
+    expect(fetchMock().mock.calls[0][0]).toBe("/api/activity");
+  });
+
+  it("askAssistant POSTs /api/assistant/chat with { message } and unwraps { reply, evidence }", async () => {
+    fetchMock().mockResolvedValue(jsonResponse(200, { reply: "The last withdrawal was CHLOE's.", evidence: [] }));
+    expect(await askAssistant("Who withdrew?")).toEqual({ reply: "The last withdrawal was CHLOE's.", evidence: [] });
+    const [url, init] = fetchMock().mock.calls[0];
+    expect(url).toBe("/api/assistant/chat");
+    expect(init?.method).toBe("POST");
+    expect(init?.body).toBe(JSON.stringify({ message: "Who withdrew?" }));
   });
 });
