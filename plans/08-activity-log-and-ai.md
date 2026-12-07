@@ -63,7 +63,7 @@ No new database schema.
 **Files:**
 - Create: `src/server/retrieval.ts`
 - Create: `tests/server/retrieval.test.ts`
-- Modify: `src/server/time.ts`, `tests/server/time.test.ts` (add local-midnight helper); `src/server/config.ts` (make `AI_CONTEXT_LIMIT` env-driven via `intEnv("AI_CONTEXT_LIMIT", 50)`)
+- Modify: `src/server/time.ts`, `tests/server/time.test.ts` (add local-midnight helper); `src/server/config.ts` (make `AI_CONTEXT_LIMIT` env-driven via `intEnv("AI_CONTEXT_LIMIT", 50)`); `tests/server/config.test.ts` (add `delete process.env.AI_CONTEXT_LIMIT` to `afterEach` so an env var set by retrieval tests can't leak in)
 
 **Interfaces:**
 - Consumes: `listEntries`, `EntryFilter`, `ActivityEntry` from `../server/activity`; `localMidnight` from `./time`; `AI_CONTEXT_LIMIT` from `./config` (read via the env-driven `intEnv("AI_CONTEXT_LIMIT", 50)` helper, so it defaults to 50 and is configurable through the environment).
@@ -102,9 +102,9 @@ export function retrieve(db: Database.Database, question: string, filters: Retri
 
 Create `tests/server/retrieval.test.ts`. Seed an in-memory DB via `openDatabase(":memory:")` and `recordEvent`; pass explicit `nowMs` so the time windows are deterministic.
 
-Fixture log: logins, a $5,000 withdrawal by CHLOE, two deposits by SIMON today, one old entry.
+Fixture log: logins, a $5,000 withdrawal by CHLOE, two deposits by SIMON today, plus a `deposit_failed` and a `withdraw_failed` row (inserted via raw SQL like `insertRaw` in `tests/server/activity.test.ts`), and one old entry.
 
-Because `recordEvent` stamps `Date.now()` and cannot produce a historical timestamp, capture `const nowMs = Date.now()` right before seeding, use `recordEvent` for today's entries (stamps land in the same local day as `nowMs`), and insert the "old entry" with raw SQL (`timestamp_ms` far in the past, like the `insertRaw` helper in `tests/server/activity.test.ts`). Query `retrieve(..., nowMs)` with the captured value.
+Because `recordEvent` stamps `Date.now()` and cannot produce a historical timestamp, seed all entries first, then capture `const nowMs = Date.now()` right after seeding (so every seeded entry's `timestamp_ms` is at or before `nowMs` and lands inside the queried window). Insert the "old entry" with raw SQL (`timestamp_ms` far in the past, like the `insertRaw` helper in `tests/server/activity.test.ts`). Query `retrieve(..., nowMs)` with the captured value.
 
 Tests:
 - `window: "today"` excludes the old entry; sums count only today's rows.
@@ -136,7 +136,10 @@ Implement `retrieve` in this order:
 4. Apply the amount filter: exact `amountCents` match when provided.
 5. Apply the count limit: `const limit = Math.min(filters.limit ?? AI_CONTEXT_LIMIT, AI_CONTEXT_LIMIT);` keep the newest N, return oldest first. `AI_CONTEXT_LIMIT` is the default *and* the hard ceiling, so `entries.length <= AI_CONTEXT_LIMIT` always holds (a model-supplied `limit` above the ceiling is clamped down).
 6. Fallback: filtered set empty and scoped set not empty → last 10 of scoped, oldest first; an empty log stays empty.
-7. Compute the summary in TypeScript over the filtered set: deposit/withdrawal counts and sums (failed entries excluded) come from the filtered set; the last-10 fallback never changes the summary (narrow filters and an empty log report zero). `currentBalanceCents` is the `balanceAfterCents` of the most recent entry in the scoped window (or 0 when there are no scoped entries) — never the live account balance; pin this in a retrieval test.
+7. Compute the summary in TypeScript over **two** sets:
+   - `scopedEntries` = window + userName filter only (the raw window slice, before kind/amount/limit narrowing). `currentBalanceCents` is the `balanceAfterCents` of the most recent entry in this scoped set (or 0 when empty).
+   - `filteredEntries` = `scopedEntries` further narrowed by kind, amount, and limit. deposit/withdrawal counts and sums (failed entries excluded) come from this filtered set.
+   The last-10 fallback replaces `entries` but never changes the summary (narrow filters and an empty log report zero). Never read the live account balance; pin `currentBalanceCents` in a retrieval test.
 
 - [ ] **Step 4: Run the tests to verify they pass**
 
@@ -146,7 +149,7 @@ Expected: PASS.
 - [ ] **Step 5: Commit**
 
 ```bash
-git add src/server/retrieval.ts src/server/time.ts tests/server/retrieval.test.ts tests/server/time.test.ts
+git add src/server/retrieval.ts src/server/time.ts src/server/config.ts tests/server/retrieval.test.ts tests/server/time.test.ts tests/server/config.test.ts
 git commit -m "feat: add activity retrieval with summaries"
 ```
 
@@ -278,7 +281,7 @@ Flow:
 
 const FALLBACK_REPLY = "I could not find that in the activity log.";
 
-System prompt (exact text):
+System prompt (exact text — copy verbatim including the trailing newline; tests compare it exactly):
 
 ```
 You are an AI assistant for a shared bank account. You answer questions by calling the retrieve_activity tool to get relevant log entries, then using ONLY those entries to answer.
