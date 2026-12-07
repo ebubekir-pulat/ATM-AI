@@ -3,11 +3,14 @@ import type Database from "better-sqlite3";
 import { createSessionRouter } from "./http/routes/session";
 import { createTransactionsRouter } from "./http/routes/transactions";
 import { createLockRouter } from "./http/routes/lock";
+import { createActivityRouter } from "./http/routes/activity";
+import { createAssistantRouter } from "./http/routes/assistant";
 import { requireSession } from "./http/requireSession";
 import { getAccount } from "./account";
+import { chat, type ChatFn } from "./ollama";
 import { errorHandler, notFoundHandler } from "./http/errors";
 
-export function createApp(deps: { db: Database.Database }): express.Express {
+export function createApp(deps: { db: Database.Database; chatFn?: ChatFn }): express.Express {
   const app = express();
 
   app.use(express.json());
@@ -22,6 +25,9 @@ export function createApp(deps: { db: Database.Database }): express.Express {
   app.get("/api/account", requireSession, (_req, res) => {
     res.json({ account: getAccount(deps.db) });
   });
+
+  app.use("/api", createActivityRouter(deps.db));
+  app.use("/api", createAssistantRouter(deps.db, deps.chatFn ?? chat));
 
   app.use(express.static("public"));
   app.use(notFoundHandler);
