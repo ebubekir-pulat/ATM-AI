@@ -1,6 +1,7 @@
 import { createInitialState, reduce, AppState, Action, Key } from "./state.js";
 import { renderDisplay, ViewModel } from "./ui/display.js";
 import { createKeypad } from "./ui/keypad.js";
+import { createAssistantPanel } from "./ui/assistant";
 import { loginView } from "./screens/login.js";
 import { homeView, setHomeCallbacks } from "./screens/home.js";
 import { amountView } from "./screens/amount.js";
@@ -9,7 +10,7 @@ import { resolve, shownText } from "./ui/multitap.js";
 import { formatCents } from "./ui/money.js";
 import {
   currentSession, getAccount, login, logout, nameAvailable, withdraw, deposit,
-  acquireLock, renewLock, releaseLock,
+  acquireLock, renewLock, releaseLock, askAssistant,
   HttpError,
 } from "./api.js";
 import { connectRealtime, refreshSession, broadcastSessionChanged } from "./realtime.js";
@@ -29,8 +30,19 @@ let availabilityTimer: number | null = null;
 let lastAvailabilityName = "";
 let renewalTimer: number | null = null;
 
+const assistantPanel = createAssistantPanel({
+  get isLoggedIn(): boolean {
+    return state.userName !== null;
+  },
+  onClose: () => assistantPanel.close(),
+  onSend: async (message: string) => {
+    const result = await askAssistant(message);
+    return { reply: result.reply, evidence: result.evidence };
+  },
+});
+
 const keypad = createKeypad((key) => {
-  if (state.busy) return;
+  if (state.busy || assistantPanel.isOpen()) return;
   handleKey(key);
 });
 app.appendChild(keypad);
@@ -205,6 +217,7 @@ async function handleLoginEnter() {
 
 async function handleSignOut() {
   dispatch({ type: "busy", isBusy: true });
+  assistantPanel.clear();
   try {
     await logout();
     dispatch({ type: "logout" }); // returns to login, banner "You are signed out."
