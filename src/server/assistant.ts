@@ -1,0 +1,75 @@
+import type Database from "better-sqlite3";
+import { retrieve, type RetrieveFilters } from "./retrieval";
+import { RETRIEVE_ACTIVITY_TOOL, type ChatFn, type ChatMessage } from "./ollama";
+import { ApiError } from "./http/errors";
+import { listEntries, type ActivityEntry } from "./activity";
+
+const FALLBACK_REPLY = "I could not find that in the activity log.";
+const MAX_QUESTION_LENGTH = 500;
+const MAX_REPLY_LENGTH = 600;
+const MAX_ITERATIONS = 3;
+
+const SYSTEM_PROMPT = `You are an AI assistant for a shared bank account. You answer questions by calling the retrieve_activity tool to get relevant log entries, then using ONLY those entries to answer.
+
+Rules:
+- ALWAYS call retrieve_activity first — never answer from memory.
+- Use only the entries and totals returned by the tool. Never invent a user, amount, time, or transaction.
+- If the entries do not answer the question, say you do not have enough information and state what is missing.
+- Answer in at most three sentences. No lists, no markdown.
+- Quote amounts and times exactly as they appear in the entries.
+- You cannot perform transactions, change the balance, or take the lock. If asked to, say you are read-only.
+`;
+
+export async function answerQuestion(
+  db: Database.Database,
+  question: string,
+  opts?: { nowMs?: number; chatFn?: ChatFn },
+): Promise<{ reply: string; evidence: ActivityEntry[] }> {
+  const trimmed = question.trim();
+  if (trimmed.length === 0 || trimmed.length > MAX_QUESTION_LENGTH) {
+    throw new ApiError(400, "INVALID_QUESTION", "Ask a question about the account activity.");
+  }
+
+  if (listEntries(db, {}).length === 0) {
+    return { reply: FALLBACK_REPLY, evidence: [] };
+  }
+
+  const messages: ChatMessage[] = [
+    { role: "system", content: SYSTEM_PROMPT },
+    { role: "user", content: trimmed },
+  ];
+
+  let evidence: ActivityEntry[] = [];
+
+  for (let iteration = 0; iteration < MAX_ITERATIONS; iteration += 1) {
+    const response = await (opts.chatFn ?? chat)(messages, [RETRIEVE_ACTIVITY_TOOL]);
+
+    if (response.tool_calls && response.tool_calls.length > 0) {
+      for (const call of response.tool_calls) {
+        const filters = JSON.parse(call.function.arguments) as RetrieveFilters;
+        const result = retrieve(db, trimmed, filters, opts.nowMs);
+        evidence = result.entries;
+        messages.push({
+          role: "tool",
+          content: JSON.stringify({ ...result.summary, entries: result.entries }),
+          tool_call_id: call.id,
+        });
+        if (result.entries.length === 0) {
+          return { reply: FALLBACK_REPLY, evidence: [] };
+        }
+      }
+      continue;
+    }
+
+    const reply = postProcessReply(response.content);
+    return { reply, evidence };
+  }
+
+  return { reply: FALLBACK_REPLY, evidence };
+}
+
+function postProcessReply(content: string): string {
+  const collapsed = content.replace(/\s+/g, " ").trim();
+  const capped = collapsed.slice(0, MAX_REPLY_LENGTH);
+  return capped.length > 0 ? capped : FALLBACK_REPLY;
+}
