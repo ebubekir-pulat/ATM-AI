@@ -34,7 +34,7 @@ export const MAX_NAME_LENGTH = 20;
 export const MULTITAP_WINDOW_MS = 800;
 export const LOCK_LEASE_MS = intEnv("LOCK_LEASE_MS", 30000);
 export { LOCK_RENEW_MS } from "../shared/constants";
-export const AI_CONTEXT_LIMIT = 50;
+export const AI_CONTEXT_LIMIT = intEnv("AI_CONTEXT_LIMIT", 50);
 export const AI_TIMEOUT_MS = 20000;
 export const OLLAMA_URL = process.env.OLLAMA_URL ?? "http://127.0.0.1:11434";
 export const OLLAMA_MODEL = process.env.OLLAMA_MODEL ?? "llama3.2:3b";

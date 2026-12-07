@@ -8,6 +8,7 @@ afterEach(() => {
   delete process.env.PORT;
   delete process.env.INITIAL_BALANCE_CENTS;
   delete process.env.LOCK_LEASE_MS;
+  delete process.env.AI_CONTEXT_LIMIT;
 });
 
 describe("config", () => {

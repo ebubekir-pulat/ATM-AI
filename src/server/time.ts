@@ -36,3 +36,11 @@ export function formatLocalDateTime(timestampMs: number): string {
   const stamp = localStamp(timestampMs);
   return `${stamp.localDate} ${stamp.localTime}`;
 }
+
+export function localMidnight(nowMs: number): number {
+  const parts = partsOf(nowMs);
+  const year = Number(parts.year);
+  const month = Number(parts.month);
+  const day = Number(parts.day);
+  return new Date(year, month - 1, day).getTime();
+}
