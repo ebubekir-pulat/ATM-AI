@@ -333,6 +333,9 @@ Fixture log with: logins, $5,000 withdrawal by CHLOE, two deposits by SIMON toda
 - `kind: "withdraw", amountCents: 500000` → only matching rows
 - `userName: "CHLOE", window: "today"` → filters by user
 - `kind: "deposit", window: "today"` → keeps both deposits, summary sums them
+- `kind: "deposit"` also shows `deposit_failed` entries (cancelled deposits)
+- `kind: "withdraw"` also shows `withdraw_failed` entries (cancelled withdrawals)
+- `kind` undefined / both selected → shows deposit, deposit_failed, withdraw, and withdraw_failed entries together
 - Empty result (overly narrow filters) → falls back to last 10, summary stays zero
 - `entries.length <= AI_CONTEXT_LIMIT` always
 
@@ -368,7 +371,7 @@ Uses fake `chatFn` that records messages and simulates tool calls:
 - [ ] "Why is my balance lower than yesterday?" — agent calls tool, either explains a matching withdrawal or says it lacks information — never invents one
 - [ ] With Ollama stopped, panel shows "The assistant is unavailable right now." and ATM keeps working (no 500s, no stuck spinner)
 - [ ] A question asking the assistant to deposit money — agent calls tool, model answers read-only; balance unchanged
-- [ ] Agent loop: model calls tool → gets results → answers (max 2-3 round trips visible in logs)
+- [ ] Agent loop: chatFn is called at most 3 times; the model calls retrieve_activity, receives the entries + summary, then returns a final answer (no infinite loop).
 - [ ] Panel opens/closes without leaving ATM screen or losing typed input
 - [ ] On phone-sized viewport, button and panel do not cover the keypad
 - [ ] `npm test` passes
