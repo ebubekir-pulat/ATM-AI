@@ -7,7 +7,7 @@ reload, and a small dot in the frame shows whether the connection is live.
 
 ## Implemented so far
 
-Slices 01–07 of the specification are done:
+Slices 01–08 of the specification are done:
 
 - **01** — core contracts: money in integer cents, SQLite storage, HTTP error shape.
 - **02** — database, account and activity log.
@@ -21,8 +21,9 @@ Slices 01–07 of the specification are done:
 - **07** — transaction lock: one session at a time can deposit or withdraw; the
   owner's name is shown to everyone else, and the lease frees itself if a browser
   disappears.
-
-Later slices (AI assistant, …) are **not** implemented yet.
+- **08** — activity log queries and the AI assistant: `GET /api/activity`, a
+  read-only tool-calling agent over local Ollama that answers only from log
+  entries, and a floating chat panel that shows the evidence behind each reply.
 
 ## Tech stack
 
@@ -51,5 +52,8 @@ npm test
 - The database lives at `data/atm.db` and is created and seeded on first start.
 - Environment variables: `PORT` (default `3000`), `HOST` (default `0.0.0.0`),
   `DB_PATH` (default `data/atm.db`), `INITIAL_BALANCE_CENTS` (default `100000`),
-  `SESSION_GRACE_MS` (default `60000`), and `LOCK_LEASE_MS` (default `30000`).
+  `SESSION_GRACE_MS` (default `60000`), `LOCK_LEASE_MS` (default `30000`),
+  `OLLAMA_URL` (default `http://127.0.0.1:11434`), `OLLAMA_MODEL` (default
+  `llama3.2:3b`), `AI_CONTEXT_LIMIT` (default `50`), and `AI_TIMEOUT_MS` (default
+  `20000`).
 - `data/`, `dist/` and `public/js/` are generated and not committed.
