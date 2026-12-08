@@ -6,7 +6,7 @@ import request from "supertest";
 import { createApp } from "../../src/server/app";
 import { openDatabase } from "../../src/server/db";
 import { clearSessions, getSession, setSessionSockets, sweepSessions } from "../../src/server/sessions";
-import { SESSION_GRACE_MS } from "../../src/server/config";
+import { INITIAL_BALANCE_CENTS, SESSION_GRACE_MS } from "../../src/server/config";
 
 let db: Database.Database;
 let app: ReturnType<typeof createApp>;
@@ -41,6 +41,7 @@ describe("POST /api/session", () => {
     const loginRows = db.prepare("SELECT * FROM activity_log WHERE event_type = 'login'").all();
     expect(loginRows).toHaveLength(1);
     expect(loginRows[0].user_name).toBe("SIMON");
+    expect(loginRows[0].balance_after_cents).toBe(INITIAL_BALANCE_CENTS);
 
     const nameRows = db.prepare("SELECT * FROM user_names WHERE name = 'SIMON'").all();
     expect(nameRows).toHaveLength(1);
@@ -128,9 +129,11 @@ describe("GET /api/account is protected", () => {
 });
 
 describe("DELETE /api/session", () => {
-  it("signs out → 204, cookie cleared, logout row", async () => {
+  it("signs out → 204, cookie cleared, logout row with the current balance", async () => {
     const res1 = await request(app).post("/api/session").send({ name: "SIMON" }).expect(201);
     const cookie = cookieHeader(res1)!;
+
+    db.prepare("UPDATE account SET balance_cents = ? WHERE id = 1").run(INITIAL_BALANCE_CENTS + 50000);
 
     const res2 = await request(app).delete("/api/session").set("Cookie", cookie).expect(204);
 
@@ -141,6 +144,7 @@ describe("DELETE /api/session", () => {
     const logoutRows = db.prepare("SELECT * FROM activity_log WHERE event_type = 'logout'").all();
     expect(logoutRows).toHaveLength(1);
     expect(logoutRows[0].user_name).toBe("SIMON");
+    expect(logoutRows[0].balance_after_cents).toBe(INITIAL_BALANCE_CENTS + 50000);
   });
 
   it("second DELETE → 204, still one logout row", async () => {

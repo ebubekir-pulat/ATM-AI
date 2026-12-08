@@ -5,6 +5,7 @@ import { requireSession } from "../requireSession";
 import { createSession, getSession, destroySession, readSessionId, findSessionByName } from "../../sessions";
 import { ensureName } from "../../names";
 import { recordEvent } from "../../activity";
+import { getAccount } from "../../account";
 import { broadcastActivity, broadcastLockState } from "../../realtime";
 import { release } from "../../lock";
 import { SESSION_COOKIE } from "../../config";
@@ -75,7 +76,11 @@ export function createSessionRouter(db: Database.Database): Router {
     // The broadcast happens only after the transaction has committed.
     const { isNew, entry } = db.transaction(() => {
       const isNew = ensureName(db, name);
-      const entry = recordEvent(db, { eventType: "login", userName: name });
+      const entry = recordEvent(db, {
+        eventType: "login",
+        userName: name,
+        balanceAfterCents: getAccount(db).balanceCents,
+      });
       const session = createSession(name);
       setSessionCookie(res, session.id);
       return { isNew, entry };
@@ -112,7 +117,11 @@ export function createSessionRouter(db: Database.Database): Router {
       if (session) {
         // Sign-out is an event; broadcast after the transaction commits.
         const entry = db.transaction(() => {
-          const entry = recordEvent(db, { eventType: "logout", userName: session.userName });
+          const entry = recordEvent(db, {
+            eventType: "logout",
+            userName: session.userName,
+            balanceAfterCents: getAccount(db).balanceCents,
+          });
           destroySession(sessionId);
           return entry;
         })();

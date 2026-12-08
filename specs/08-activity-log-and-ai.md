@@ -253,10 +253,10 @@ Rules:
   "entries": [
     { "id": 38, "eventType": "deposit", "localDate": "2026-11-15", "localTime": "09:05:00", "userName": "SIMON", "amountCents": 20000, "balanceAfterCents": 520000 },
     { "id": 39, "eventType": "deposit", "localDate": "2026-11-15", "localTime": "09:10:00", "userName": "SIMON", "amountCents": 30000, "balanceAfterCents": 550000 },
-    { "id": 40, "eventType": "login", "localDate": "2026-11-15", "localTime": "09:15:00", "userName": "CHLOE", "amountCents": 0, "balanceAfterCents": 550000 },
+    { "id": 40, "eventType": "login", "localDate": "2026-11-15", "localTime": "09:15:00", "userName": "CHLOE", "amountCents": null, "balanceAfterCents": 550000 },
     { "id": 41, "eventType": "withdraw", "localDate": "2026-11-15", "localTime": "09:30:55", "userName": "CHLOE", "amountCents": 500000, "balanceAfterCents": 50000 },
-    { "id": 42, "eventType": "logout", "localDate": "2026-11-15", "localTime": "09:40:00", "userName": "SIMON", "amountCents": 0, "balanceAfterCents": 50000 },
-    { "id": 43, "eventType": "login", "localDate": "2026-11-15", "localTime": "09:41:12", "userName": "SIMON", "amountCents": 0, "balanceAfterCents": 50000 }
+    { "id": 42, "eventType": "logout", "localDate": "2026-11-15", "localTime": "09:40:00", "userName": "SIMON", "amountCents": null, "balanceAfterCents": 50000 },
+    { "id": 43, "eventType": "login", "localDate": "2026-11-15", "localTime": "09:41:12", "userName": "SIMON", "amountCents": null, "balanceAfterCents": 50000 }
   ]
 }
 ```

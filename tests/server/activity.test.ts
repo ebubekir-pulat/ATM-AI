@@ -96,10 +96,10 @@ describe("recordEvent", () => {
     expect(db.prepare("SELECT COUNT(*) AS n FROM activity_log").get()).toEqual({ n: 1 });
   });
 
-  it("stores null amount and balance for a login", () => {
-    const entry = recordEvent(db, { eventType: "login", userName: "USER1" });
+  it("stores the current balance for a login; amount stays null", () => {
+    const entry = recordEvent(db, { eventType: "login", userName: "USER1", balanceAfterCents: 100000 });
     expect(entry.amountCents).toBeNull();
-    expect(entry.balanceAfterCents).toBeNull();
+    expect(entry.balanceAfterCents).toBe(100000);
   });
 });
 

@@ -133,7 +133,7 @@ describe("api", () => {
       eventType: "login" as const,
       userName: "SIMON",
       amountCents: null,
-      balanceAfterCents: null,
+      balanceAfterCents: 100000,
       reason: null,
       timestampMs: 1763200000000,
       localDate: "2026-11-15",
@@ -146,8 +146,20 @@ describe("api", () => {
   });
 
   it("askAssistant POSTs /api/assistant/chat with { message } and unwraps { reply, evidence }", async () => {
-    fetchMock().mockResolvedValue(jsonResponse(200, { reply: "The last withdrawal was CHLOE's.", evidence: [] }));
-    expect(await askAssistant("Who withdrew?")).toEqual({ reply: "The last withdrawal was CHLOE's.", evidence: [] });
+    const evidence = [{
+      id: 1,
+      eventType: "withdraw" as const,
+      userName: "CHLOE",
+      amountCents: 500000,
+      balanceAfterCents: 100000,
+      reason: null,
+      timestampMs: 1763200000000,
+      localDate: "2026-11-15",
+      localTime: "12:40:36",
+      message: "CHLOE: Withdrew $5,000.00 at 12:40:36",
+    }];
+    fetchMock().mockResolvedValue(jsonResponse(200, { reply: "The last withdrawal was CHLOE's.", evidence }));
+    expect(await askAssistant("Who withdrew?")).toEqual({ reply: "The last withdrawal was CHLOE's.", evidence });
     const [url, init] = fetchMock().mock.calls[0];
     expect(url).toBe("/api/assistant/chat");
     expect(init?.method).toBe("POST");

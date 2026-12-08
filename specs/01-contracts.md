@@ -313,7 +313,7 @@ CREATE TABLE IF NOT EXISTS user_names (
 
 - `account.id` is always `1`; there is exactly one balance. The `CHECK` is the last
   line of defence behind the application rule.
-- `amount_cents` and `balance_after_cents` are `NULL` for `login` and `logout`.
+- `amount_cents` is `NULL` for `login` and `logout`; `balance_after_cents` is the account balance at that moment.
 - `reason` is `insufficient_funds`, `amount_too_large`, `invalid_amount`,
   `lock_conflict`, `cancelled`, or `NULL`.
 - `user_names` has one row per name ever used, written at the first login and reused
