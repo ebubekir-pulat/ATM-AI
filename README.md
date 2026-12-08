@@ -55,5 +55,5 @@ npm test
   `SESSION_GRACE_MS` (default `60000`), `LOCK_LEASE_MS` (default `30000`),
   `OLLAMA_URL` (default `http://host.docker.internal:11434`), `OLLAMA_MODEL` (default
   `llama3.1:8b`), `AI_CONTEXT_LIMIT` (default `50`), and `AI_TIMEOUT_MS` (default
-  `20000`).
+  `120000`).
 - `data/`, `dist/` and `public/js/` are generated and not committed.
