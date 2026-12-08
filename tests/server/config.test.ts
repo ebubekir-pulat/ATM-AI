@@ -28,8 +28,8 @@ describe("config", () => {
     expect(config.LOCK_RENEW_MS).toBe(10000);
     expect(config.AI_CONTEXT_LIMIT).toBe(50);
     expect(config.AI_TIMEOUT_MS).toBe(20000);
-    expect(config.OLLAMA_URL).toBe("http://127.0.0.1:11434");
-    expect(config.OLLAMA_MODEL).toBe("llama3.2:3b");
+    expect(config.OLLAMA_URL).toBe("http://host.docker.internal:11434");
+    expect(config.OLLAMA_MODEL).toBe("llama3.1:8b");
     expect(config.SESSION_COOKIE).toBe("atm_sid");
     expect(config.SESSION_GRACE_MS).toBe(60000);
   });

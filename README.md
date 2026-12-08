@@ -53,7 +53,7 @@ npm test
 - Environment variables: `PORT` (default `3000`), `HOST` (default `0.0.0.0`),
   `DB_PATH` (default `data/atm.db`), `INITIAL_BALANCE_CENTS` (default `100000`),
   `SESSION_GRACE_MS` (default `60000`), `LOCK_LEASE_MS` (default `30000`),
-  `OLLAMA_URL` (default `http://127.0.0.1:11434`), `OLLAMA_MODEL` (default
-  `llama3.2:3b`), `AI_CONTEXT_LIMIT` (default `50`), and `AI_TIMEOUT_MS` (default
+  `OLLAMA_URL` (default `http://host.docker.internal:11434`), `OLLAMA_MODEL` (default
+  `llama3.1:8b`), `AI_CONTEXT_LIMIT` (default `50`), and `AI_TIMEOUT_MS` (default
   `20000`).
 - `data/`, `dist/` and `public/js/` are generated and not committed.
