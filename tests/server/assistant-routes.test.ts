@@ -80,7 +80,7 @@ describe("POST /api/assistant/chat", () => {
         return {
           role: "assistant",
           content: "",
-          tool_calls: [{ id: "call_1", type: "function", function: { name: "retrieve_activity", arguments: JSON.stringify({ question: "Who withdrew?" }) } }],
+          tool_calls: [{ type: "function", function: { name: "retrieve_activity", arguments: JSON.stringify({ question: "Who withdrew?" }) } }],
         };
       }
       return { role: "assistant", content: "The last withdrawal was CHLOE's." };

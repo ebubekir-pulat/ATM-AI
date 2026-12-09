@@ -2,7 +2,6 @@ import { OLLAMA_URL, OLLAMA_MODEL, AI_TIMEOUT_MS } from "./config";
 import { ApiError } from "./http/errors";
 
 export type ToolCall = {
-  id: string;
   type: "function";
   function: { name: string; arguments: string };
 };
@@ -11,7 +10,7 @@ export type ChatMessage = {
   role: "system" | "user" | "assistant" | "tool";
   content: string;
   tool_calls?: ToolCall[];
-  tool_call_id?: string;
+  tool_name?: string;
 };
 
 export type ToolDefinition = {
@@ -34,7 +33,7 @@ export const RETRIEVE_ACTIVITY_TOOL: ToolDefinition = {
         userName: { type: "string", description: "Filter by exact user name (uppercase)" },
         kind: { type: "string", enum: ["deposit", "withdraw"], description: "Filter by transaction kind" },
         amountCents: { type: "integer", description: "Filter by exact amount in cents" },
-        limit: { type: "integer", minimum: 1, maximum: 200, description: "Max entries to return (newest N)" },
+        limit: { type: "integer", description: "Max entries to return (newest N), between 1 and 200" },
       },
       required: ["question"],
     },

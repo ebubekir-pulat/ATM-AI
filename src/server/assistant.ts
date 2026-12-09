@@ -62,7 +62,7 @@ export async function answerQuestion(
         messages.push({
           role: "tool",
           content: JSON.stringify({ ...result.summary, entries: result.entries }),
-          tool_call_id: call.id,
+          tool_name: call.function.name,
         });
         if (result.entries.length === 0) {
           return { reply: FALLBACK_REPLY, evidence: [] };

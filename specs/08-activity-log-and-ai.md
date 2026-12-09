@@ -121,11 +121,10 @@ export type ChatMessage = {
   role: "system" | "user" | "assistant" | "tool"; 
   content: string; 
   tool_calls?: ToolCall[];
-  tool_call_id?: string;
+  tool_name?: string;
 };
 
 export type ToolCall = {
-  id: string;
   type: "function";
   function: { name: string; arguments: string }; // JSON string of arguments
 };
@@ -218,7 +217,7 @@ export async function answerQuestion(
      - For each tool call:
        - Parse JSON arguments → `filters` object
        - Call `retrieve(db, question, filters, nowMs)` with the parsed filters
-       - Add tool result message to `messages` with the retrieval result (entries + summary as JSON)
+       - Add tool result message to `messages` with `tool_name: "retrieve_activity"` and the retrieval result (entries + summary as JSON) in `content`
      - Continue loop
    - If response has `content` (final answer):
      - Post-process: collapse whitespace, trim, cap at 600 chars. If empty → `"I could not find that in the activity log."`
@@ -240,6 +239,8 @@ Rules:
 ```
 
 ### Tool Result Format (added to messages as tool role)
+
+Message shape: `{ role: "tool", tool_name: "retrieve_activity", content: <JSON below> }`
 
 ```json
 {

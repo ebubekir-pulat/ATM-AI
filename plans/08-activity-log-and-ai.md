@@ -168,11 +168,10 @@ export type ChatMessage = {
   role: "system" | "user" | "assistant" | "tool";
   content: string;
   tool_calls?: ToolCall[];
-  tool_call_id?: string;
+  tool_name?: string;
 };
 
 export type ToolCall = {
-  id: string;
   type: "function";
   function: { name: string; arguments: string };
 };
@@ -275,7 +274,7 @@ Flow:
 3. Build messages: system prompt (exact text below) + user message with the trimmed question.
 4. Loop at most 3 iterations:
    - `response = await (opts.chatFn ?? chat)(messages, [RETRIEVE_ACTIVITY_TOOL])`.
-   - If `response.tool_calls` is present and non-empty: for each call, parse `call.function.arguments` JSON → filters, run `retrieve(db, question, filters, nowMs)`, push the tool message `{ role: "tool", content: JSON.stringify({ summary, entries }), tool_call_id: call.id }`, and keep the entries as the latest evidence. If the retrieved entries are empty, return the fallback sentence with empty evidence (no further model round-trip).
+   - If `response.tool_calls` is present and non-empty: for each call, parse `call.function.arguments` JSON → filters, run `retrieve(db, question, filters, nowMs)`, push the tool message `{ role: "tool", content: JSON.stringify({ summary, entries }), tool_name: call.function.name }`, and keep the entries as the latest evidence. If the retrieved entries are empty, return the fallback sentence with empty evidence (no further model round-trip).
    - Else if `response.content` is present: post-process (collapse whitespace, trim, cap 600; empty → fallback) and return `{ reply, evidence }`.
 5. Loop exits without a final answer → return fallback with the last evidence (or `[]`).
 
