@@ -17,7 +17,7 @@ const KIND_EVENTS: Record<"deposit" | "withdraw", ActivityEntry["eventType"][]> 
 export type RetrievalWindow = "24h" | "today" | "hour";
 
 export interface RetrievalSummary {
-  currentBalanceCents: number;
+  currentBalanceCents: number | null;
   periodFromMs: number;
   periodToMs: number;
   depositCount: number;
@@ -50,7 +50,10 @@ export function retrieve(db: Database.Database, question: string, filters: Retri
   const kindEvents = filters.kind ? KIND_EVENTS[filters.kind] : undefined;
   const kindFiltered = kindEvents ? scopedEntries.filter((entry) => kindEvents.includes(entry.eventType)) : scopedEntries;
   const amountFiltered = filters.amountCents === undefined ? kindFiltered : kindFiltered.filter((entry) => entry.amountCents === filters.amountCents);
-  const limit = Math.min(filters.limit ?? AI_CONTEXT_LIMIT, AI_CONTEXT_LIMIT);
+  const requestedLimit = Number(filters.limit ?? AI_CONTEXT_LIMIT);
+  const limit = Number.isFinite(requestedLimit)
+    ? Math.min(Math.max(1, Math.trunc(requestedLimit)), AI_CONTEXT_LIMIT)
+    : AI_CONTEXT_LIMIT;
   const limited = amountFiltered.slice(-limit);
 
   // Fallback: an empty filtered set falls back to the last few entries of the
@@ -65,7 +68,7 @@ export function retrieve(db: Database.Database, question: string, filters: Retri
   return {
     entries,
     summary: {
-      currentBalanceCents: latestScoped?.balanceAfterCents ?? 0,
+      currentBalanceCents: latestScoped?.balanceAfterCents ?? null,
       periodFromMs,
       periodToMs,
       depositCount: deposits.length,

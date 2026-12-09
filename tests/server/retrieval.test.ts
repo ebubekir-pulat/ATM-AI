@@ -30,6 +30,12 @@ function insertRaw(
   ).run(eventType, userName, timestampMs, localDate, localTime);
 }
 
+function insertFillers(nowMs: number, count: number): void {
+  for (let i = 1; i <= count; i++) {
+    insertRaw("login", "FILLER", nowMs - (count - i) * 1000);
+  }
+}
+
 // Seeds today's activity for CHLOE/SIMON plus two failed rows, then one old
 // entry far in the past. Returns the captured "now" for deterministic windows.
 function seed(): number {
@@ -38,7 +44,7 @@ function seed(): number {
   recordEvent(db, { eventType: "deposit", userName: "SIMON", amountCents: 30000, balanceAfterCents: 150000 });
   recordEvent(db, { eventType: "withdraw_failed", userName: "CHLOE", amountCents: 300000, balanceAfterCents: 150000, reason: "insufficient_funds" });
   recordEvent(db, { eventType: "deposit_failed", userName: "SIMON", amountCents: 1200000, balanceAfterCents: 150000, reason: "amount_too_large" });
-  recordEvent(db, { eventType: "withdraw", userName: "CHLOE", amountCents: 500000, balanceAfterCents: 100000 });
+  recordEvent(db, { eventType: "withdraw", userName: "CHLOE", amountCents: 50000, balanceAfterCents: 100000 });
   insertRaw("login", "OLD", Date.now() - 10 * 86_400_000, "2020-01-01");
   return Date.now();
 }
@@ -56,19 +62,23 @@ describe("retrieve", () => {
     const nowMs = seed();
     const { entries } = retrieve(db, "What happened?", { window: "today", limit: 5 }, nowMs);
 
-    expect(entries).toHaveLength(5);
-    expect(entries[0].eventType).toBe("deposit");
-    expect(entries[0].userName).toBe("SIMON");
+    expect(entries.map((entry) => `${entry.eventType}:${entry.userName}`)).toEqual([
+      "deposit:SIMON",
+      "deposit:SIMON",
+      "withdraw_failed:CHLOE",
+      "deposit_failed:SIMON",
+      "withdraw:CHLOE",
+    ]);
   });
 
   it("kind withdraw with amountCents keeps only the matching rows", () => {
     const nowMs = seed();
-    const { entries, summary } = retrieve(db, "Who withdrew?", { window: "today", kind: "withdraw", amountCents: 500000 }, nowMs);
+    const { entries, summary } = retrieve(db, "Who withdrew?", { window: "today", kind: "withdraw", amountCents: 50000 }, nowMs);
 
     expect(entries.map((entry) => entry.eventType)).toEqual(["withdraw"]);
     expect(entries[0].userName).toBe("CHLOE");
     expect(summary.withdrawalCount).toBe(1);
-    expect(summary.withdrawalsCents).toBe(500000);
+    expect(summary.withdrawalsCents).toBe(50000);
   });
 
   it("userName CHLOE within the today window filters by user", () => {
@@ -113,7 +123,14 @@ describe("retrieve", () => {
     const nowMs = seed();
     const { entries, summary } = retrieve(db, "Anything?", { window: "today", kind: "withdraw", amountCents: 12345 }, nowMs);
 
-    expect(entries.length).toBeGreaterThan(0);
+    expect(entries.map((entry) => entry.eventType)).toEqual([
+      "login",
+      "deposit",
+      "deposit",
+      "withdraw_failed",
+      "deposit_failed",
+      "withdraw",
+    ]);
     expect(entries.every((entry) => entry.amountCents !== 12345)).toBe(true);
     expect(summary.depositCount).toBe(0);
     expect(summary.depositsCents).toBe(0);
@@ -122,7 +139,7 @@ describe("retrieve", () => {
   });
 
   it("does not count a failed withdrawal as a successful one when its amount matches the filter", () => {
-    const failed = recordEvent(db, { eventType: "withdraw_failed", userName: "CHLOE", amountCents: 300000, balanceAfterCents: 150000, reason: "insufficient_funds" });
+    const failed = recordEvent(db, { eventType: "withdraw_failed", userName: "CHLOE", amountCents: 300000, balanceAfterCents: 100000, reason: "insufficient_funds" });
     const nowMs = Date.now();
 
     const { entries, summary } = retrieve(db, "q", { window: "24h", kind: "withdraw", amountCents: 300000 }, nowMs);
@@ -133,10 +150,26 @@ describe("retrieve", () => {
   });
 
   it("caps entries at the AI_CONTEXT_LIMIT ceiling", () => {
-    const nowMs = seed();
+    const nowMs = localMidnight(Date.now()) + 12 * 3_600_000;
+    insertFillers(nowMs, AI_CONTEXT_LIMIT + 5);
+
     const { entries } = retrieve(db, "What happened?", { window: "today", limit: 500 }, nowMs);
 
-    expect(entries.length).toBeLessThanOrEqual(AI_CONTEXT_LIMIT);
+    expect(entries).toHaveLength(AI_CONTEXT_LIMIT);
+    expect(entries.at(-1)?.timestampMs).toBe(nowMs);
+  });
+
+  it("clamps non-positive limits to one and non-finite limits to the default", () => {
+    const nowMs = localMidnight(Date.now()) + 12 * 3_600_000;
+    insertFillers(nowMs, AI_CONTEXT_LIMIT + 5);
+
+    for (const limit of [0, -1]) {
+      const { entries } = retrieve(db, "What happened?", { window: "today", limit }, nowMs);
+      expect(entries).toHaveLength(1);
+    }
+
+    const { entries } = retrieve(db, "What happened?", { window: "today", limit: Number.NaN }, nowMs);
+    expect(entries).toHaveLength(AI_CONTEXT_LIMIT);
   });
 
   it("derives currentBalanceCents from the latest scoped entry, not the live account", () => {
@@ -148,13 +181,19 @@ describe("retrieve", () => {
     expect(summary.currentBalanceCents).toBe(100_000);
   });
 
-  it("returns an empty retrieval with a zero summary for an empty log", () => {
+  it("returns an empty retrieval with a null balance and zero totals for an empty log", () => {
     const nowMs = Date.now();
     const { entries, summary } = retrieve(db, "Anything?", { window: "today" }, nowMs);
 
     expect(entries).toEqual([]);
-    expect(summary.currentBalanceCents).toBe(0);
-    expect(summary.depositsCents).toBe(0);
-    expect(summary.withdrawalsCents).toBe(0);
+    expect(summary).toEqual({
+      currentBalanceCents: null,
+      periodFromMs: localMidnight(nowMs),
+      periodToMs: nowMs,
+      depositCount: 0,
+      depositsCents: 0,
+      withdrawalCount: 0,
+      withdrawalsCents: 0,
+    });
   });
 });

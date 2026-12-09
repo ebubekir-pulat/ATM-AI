@@ -126,4 +126,16 @@ describe("GET /api/activity", () => {
     expect(res.status).toBe(200);
     expect(res.body.entries).toContainEqual(entry);
   });
+
+  it("ignores empty query filters", async () => {
+    const entry = recordEvent(db, { eventType: "deposit", userName: "SIMON", amountCents: 20000, balanceAfterCents: 120000 });
+    const cookie = await loginCookie();
+
+    const res = await request(app)
+      .get("/api/activity?eventType=&userName=&fromMs=&toMs=&limit=")
+      .set("Cookie", cookie);
+
+    expect(res.status).toBe(200);
+    expect(res.body.entries).toContainEqual(entry);
+  });
 });

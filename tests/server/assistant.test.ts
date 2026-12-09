@@ -111,7 +111,11 @@ describe("ollama chat client", () => {
   it("maps a failed request to the assistant-unavailable error", async () => {
     fetchMock().mockResolvedValue(jsonResponse(500, { error: { message: "boom" } }));
 
-    await expect(chat([], [RETRIEVE_ACTIVITY_TOOL])).rejects.toBeInstanceOf(ApiError);
+    await expect(chat([], [RETRIEVE_ACTIVITY_TOOL])).rejects.toMatchObject({
+      status: 503,
+      code: "ASSISTANT_UNAVAILABLE",
+      message: "The assistant is unavailable right now.",
+    });
   });
 });
 
@@ -229,7 +233,7 @@ describe("answerQuestion", () => {
 
     const result = await answerQuestion(db, "What happened?", { chatFn });
 
-    expect(result.reply).toHaveLength(600);
+    expect(result.reply).toBe("a".repeat(600));
   });
 
   it("answers a request to deposit money read-only and leaves the log unchanged", async () => {
@@ -277,8 +281,13 @@ describe("read-only source check", () => {
     return [...source.matchAll(IMPORT_PATTERN)].map((match) => match[1]);
   }
 
-  it("assistant and retrieval sources never import the account or lock modules", () => {
-    for (const file of ["src/server/assistant.ts", "src/server/retrieval.ts"]) {
+  it("assistant sources never import the account or lock modules", () => {
+    for (const file of [
+      "src/server/assistant.ts",
+      "src/server/retrieval.ts",
+      "src/server/ollama.ts",
+      "src/server/http/routes/assistant.ts",
+    ]) {
       const source = readFileSync(pathResolve(process.cwd(), file), "utf8");
       const offenders = importedModules(source).filter((modulePath) => /(^|\/)(account|lock)(\/|$)/.test(modulePath));
       expect(offenders, `${file} imports: ${offenders.join(", ")}`).toEqual([]);
