@@ -522,7 +522,7 @@ function row(overrides: Partial<ActivityRow>): ActivityRow {
   return {
     id: 1,
     event_type: "login",
-    user_name: "User1",
+    user_name: "SIMON",
     amount_cents: null,
     balance_after_cents: null,
     reason: null,
@@ -535,23 +535,23 @@ function row(overrides: Partial<ActivityRow>): ActivityRow {
 
 describe("toPublicEntry", () => {
   it.each([
-    [{ event_type: "login", local_time: "12:30:45" }, "User1: Logged in at 12:30:45"],
-    [{ event_type: "logout", local_time: "12:41:00" }, "User1: Logged out at 12:41:00"],
-    [{ event_type: "withdraw", amount_cents: 500000 }, "User1: Withdrew $5,000.00 at 12:40:00"],
-    [{ event_type: "deposit", amount_cents: 50000 }, "User1: Deposited $500.00 at 12:40:00"],
+    [{ event_type: "login", local_time: "12:30:45" }, "SIMON: Logged in at 12:30:45"],
+    [{ event_type: "logout", local_time: "12:41:00" }, "SIMON: Logged out at 12:41:00"],
+    [{ event_type: "withdraw", amount_cents: 500000 }, "SIMON: Withdrew $5,000.00 at 12:40:00"],
+    [{ event_type: "deposit", amount_cents: 50000 }, "SIMON: Deposited $500.00 at 12:40:00"],
     [
       { event_type: "withdraw_failed", amount_cents: 500000, reason: "insufficient_funds" },
-      "User1: Withdrawal of $5,000.00 failed (insufficient funds) at 12:40:00",
+      "SIMON: Withdrawal of $5,000.00 failed (insufficient funds) at 12:40:00",
     ],
     [
       { event_type: "deposit_failed", amount_cents: 1200000, reason: "amount_too_large" },
-      "User1: Deposit of $12,000.00 failed (above the $10,000.00 limit) at 12:40:00",
+      "SIMON: Deposit of $12,000.00 failed (above the $10,000.00 limit) at 12:40:00",
     ],
     [
       { event_type: "withdraw_failed", amount_cents: 0, reason: "invalid_amount" },
-      "User1: Withdrawal of $0.00 failed (invalid amount) at 12:40:00",
+      "SIMON: Withdrawal of $0.00 failed (invalid amount) at 12:40:00",
     ],
-    [{ event_type: "transaction_cancelled" }, "User1: Cancelled a withdrawal at 12:40:00"],
+    [{ event_type: "transaction_cancelled" }, "SIMON: Cancelled a withdrawal at 12:40:00"],
   ])("renders %j", (overrides, expected) => {
     expect(toPublicEntry(row(overrides as Partial<ActivityRow>)).message).toBe(expected);
   });
@@ -563,7 +563,7 @@ describe("toPublicEntry", () => {
     expect(entry).toMatchObject({
       id: 7,
       eventType: "deposit",
-      userName: "User1",
+      userName: "SIMON",
       amountCents: 50000,
       balanceAfterCents: 105000,
       reason: "cancelled",

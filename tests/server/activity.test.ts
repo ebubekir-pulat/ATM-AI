@@ -7,7 +7,7 @@ function row(overrides: Partial<ActivityRow>): ActivityRow {
   return {
     id: 1,
     event_type: "login",
-    user_name: "User1",
+    user_name: "SIMON",
     amount_cents: null,
     balance_after_cents: null,
     reason: null,
@@ -20,23 +20,23 @@ function row(overrides: Partial<ActivityRow>): ActivityRow {
 
 describe("toPublicEntry", () => {
   it.each([
-    [{ event_type: "login", local_time: "12:30:45" }, "User1: Logged in at 12:30:45"],
-    [{ event_type: "logout", local_time: "12:41:00" }, "User1: Logged out at 12:41:00"],
-    [{ event_type: "withdraw", amount_cents: 500000 }, "User1: Withdrew $5,000.00 at 12:40:00"],
-    [{ event_type: "deposit", amount_cents: 50000 }, "User1: Deposited $500.00 at 12:40:00"],
+    [{ event_type: "login", local_time: "12:30:45" }, "SIMON: Logged in at 12:30:45"],
+    [{ event_type: "logout", local_time: "12:41:00" }, "SIMON: Logged out at 12:41:00"],
+    [{ event_type: "withdraw", amount_cents: 500000 }, "SIMON: Withdrew $5,000.00 at 12:40:00"],
+    [{ event_type: "deposit", amount_cents: 50000 }, "SIMON: Deposited $500.00 at 12:40:00"],
     [
       { event_type: "withdraw_failed", amount_cents: 500000, reason: "insufficient_funds" },
-      "User1: Withdrawal of $5,000.00 failed (insufficient funds) at 12:40:00",
+      "SIMON: Withdrawal of $5,000.00 failed (insufficient funds) at 12:40:00",
     ],
     [
       { event_type: "deposit_failed", amount_cents: 1200000, reason: "amount_too_large" },
-      "User1: Deposit of $12,000.00 failed (above the $10,000.00 limit) at 12:40:00",
+      "SIMON: Deposit of $12,000.00 failed (above the $10,000.00 limit) at 12:40:00",
     ],
     [
       { event_type: "withdraw_failed", amount_cents: 0, reason: "invalid_amount" },
-      "User1: Withdrawal of $0.00 failed (invalid amount) at 12:40:00",
+      "SIMON: Withdrawal of $0.00 failed (invalid amount) at 12:40:00",
     ],
-    [{ event_type: "transaction_cancelled" }, "User1: Cancelled a withdrawal at 12:40:00"],
+    [{ event_type: "transaction_cancelled" }, "SIMON: Cancelled a withdrawal at 12:40:00"],
   ])("renders %j", (overrides, expected) => {
     expect(toPublicEntry(row(overrides as Partial<ActivityRow>)).message).toBe(expected);
   });
@@ -48,7 +48,7 @@ describe("toPublicEntry", () => {
     expect(entry).toMatchObject({
       id: 7,
       eventType: "deposit",
-      userName: "User1",
+      userName: "SIMON",
       amountCents: 50000,
       balanceAfterCents: 105000,
       reason: "cancelled",
@@ -86,18 +86,18 @@ describe("recordEvent", () => {
     const before = Date.now();
     const entry = recordEvent(db, {
       eventType: "withdraw",
-      userName: "USER1",
+      userName: "SIMON",
       amountCents: 500000,
       balanceAfterCents: 50000,
     });
 
     expect(entry.timestampMs).toBeGreaterThanOrEqual(before);
-    expect(entry.message).toBe(`USER1: Withdrew $5,000.00 at ${entry.localTime}`);
+    expect(entry.message).toBe(`SIMON: Withdrew $5,000.00 at ${entry.localTime}`);
     expect(db.prepare("SELECT COUNT(*) AS n FROM activity_log").get()).toEqual({ n: 1 });
   });
 
   it("stores the current balance for a login; amount stays null", () => {
-    const entry = recordEvent(db, { eventType: "login", userName: "USER1", balanceAfterCents: 100000 });
+    const entry = recordEvent(db, { eventType: "login", userName: "SIMON", balanceAfterCents: 100000 });
     expect(entry.amountCents).toBeNull();
     expect(entry.balanceAfterCents).toBe(100000);
   });
@@ -148,7 +148,7 @@ describe("listEntries", () => {
   });
 
   it("defaults to 50, clamps to 1..200 and survives a non-numeric limit", () => {
-    for (let i = 1; i <= 205; i += 1) insertRaw("login", `U${i}`, i);
+    for (let i = 1; i <= 205; i += 1) insertRaw("login", "ALEX", i);
     expect(listEntries(db)).toHaveLength(50);
     expect(listEntries(db, { limit: 0 })).toHaveLength(1);
     expect(listEntries(db, { limit: 500 })).toHaveLength(200);

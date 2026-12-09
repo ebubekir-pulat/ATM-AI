@@ -135,10 +135,10 @@ Withdrawal	Username, amount and timestamp
 Deposit	Username, amount and timestamp
 
 Example log:
-User1: Logged in at 12:30:45
-User2: Logged in at 12:35:50
-User1: Withdrew $5000 at 12:40:00
-User1: Logged out at 12:41:00
+SIMON: Logged in at 12:30:45
+CHLOE: Logged in at 12:35:50
+SIMON: Withdrew $5000 at 12:40:00
+SIMON: Logged out at 12:41:00
 
 Times are local time zone times.
 
@@ -176,7 +176,7 @@ User:
 
 AI Assistant:
 
-"User3 withdrew $5,000 at 12:30:55. This transaction reduced the shared account balance by $5,000."
+"ALEX withdrew $5,000 at 12:30:55. This transaction reduced the shared account balance by $5,000."
 
 AI requirements:
 - The assistant must answer questions using the centralised activity log.
@@ -203,7 +203,7 @@ If a user disconnects unexpectedly, the system should handle session cleanup app
 The application should follow a centralised client-server architecture.
 Client Devices
 
-User 1 · User 2 · User 3 · ...
+SIMON · CHLOE · ALEX · ...
 
 Web browsers connected to the same Wi-Fi
 
@@ -236,7 +236,7 @@ Hosting:	Local computer on Wi-Fi network
 
 A. Real-time balance updates
 
-If User1 deposits $500 while User2 is viewing the homepage, User2's displayed balance should automatically update without refreshing the browser.
+If SIMON deposits $500 while CHLOE is viewing the homepage, CHLOE's displayed balance should automatically update without refreshing the browser.
 
 Use WebSockets to broadcast balance changes to all connected clients.
 

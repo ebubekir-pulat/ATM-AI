@@ -189,7 +189,7 @@ type ActivityEntry = {
   timestampMs: number;
   localDate: string;      // "2026-11-15"
   localTime: string;      // "12:30:45"
-  message: string;        // "User3: Withdrew $5,000.00 at 12:30:55"
+  message: string;        // "SIMON: Withdrew $5,000.00 at 12:30:55"
 };
 type LockState = {
   locked: boolean;
@@ -204,13 +204,13 @@ show identical wording:
 
 | `eventType` | `message` |
 |-------------|-----------|
-| `login` | `User1: Logged in at 12:30:45` |
-| `logout` | `User1: Logged out at 12:41:00` |
-| `withdraw` | `User1: Withdrew $5,000.00 at 12:40:00` |
-| `deposit` | `User1: Deposited $500.00 at 12:40:00` |
-| `withdraw_failed` | `User1: Withdrawal of $5,000.00 failed (insufficient funds) at 12:40:00` |
-| `deposit_failed` | `User1: Deposit of $12,000.00 failed (above the $10,000.00 limit) at 12:40:00` |
-| `transaction_cancelled` | `User1: Cancelled a withdrawal at 12:40:00` |
+| `login` | `SIMON: Logged in at 12:30:45` |
+| `logout` | `SIMON: Logged out at 12:41:00` |
+| `withdraw` | `SIMON: Withdrew $5,000.00 at 12:40:00` |
+| `deposit` | `SIMON: Deposited $500.00 at 12:40:00` |
+| `withdraw_failed` | `SIMON: Withdrawal of $5,000.00 failed (insufficient funds) at 12:40:00` |
+| `deposit_failed` | `SIMON: Deposit of $12,000.00 failed (above the $10,000.00 limit) at 12:40:00` |
+| `transaction_cancelled` | `SIMON: Cancelled a withdrawal at 12:40:00` |
 
 ### 6.3 Endpoints
 

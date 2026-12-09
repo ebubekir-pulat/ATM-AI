@@ -42,7 +42,7 @@ test("renders real buttons that fire their onClick", () => {
   const root = document.getElementById("root")!;
   let clicks = 0;
   renderDisplay(root, {
-    title: "WELCOME, USER1",
+    title: "WELCOME, SIMON",
     lines: ["Balance", "$1,000.00"],
     actions: [
       { label: "Sign out", onClick: () => clicks++ },
