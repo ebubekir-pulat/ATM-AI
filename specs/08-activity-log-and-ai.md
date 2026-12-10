@@ -59,7 +59,7 @@ The `assistant.ts` module only imports `activity`, `retrieval`, and `ollama` —
 
 ```ts
 export interface RetrievalSummary {
-  currentBalanceCents: number;
+  currentBalanceCents: number | null;
   periodFromMs: number;
   periodToMs: number;
   depositCount: number;
@@ -100,7 +100,7 @@ The function applies **explicit filters** passed from the tool call (not parsed 
 
 5. **Count Limit** — If `filters.limit` provided (1–200), keeps newest N entries, returns oldest first. Default: `AI_CONTEXT_LIMIT`.
 
-6. **Never Empty by Accident** — If filters leave zero entries, fall back to the last 10 entries in the window so the model can say what *did* happen. The summary still reports zero for the narrow filters. An empty log stays empty.
+6. **Never Empty by Accident** — If filters leave zero entries, fall back to the last 10 entries in the window so the model can say what *did* happen. The counts and sums still report zero for the narrow filters; `currentBalanceCents` reports the latest scoped entry's balance (or `null` when the window is empty). An empty log stays empty.
 
 7. **Summary Computed in Code** — Current balance, counts and sums of successful deposits/withdrawals in the window are computed in TypeScript. The model is never asked to do math.
 

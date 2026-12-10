@@ -20,7 +20,7 @@ Open source, installed with `npm`. Nothing else.
 | Realtime | Socket.IO 4 |
 | Storage | SQLite via `better-sqlite3` — synchronous API, so a check-and-update cannot interleave with another request; `db.transaction()` gives atomicity |
 | Frontend | HTML + CSS + TypeScript modules; no framework, no bundler |
-| AI | Ollama over HTTP, `http://127.0.0.1:11434` — local inference, no cloud, no key |
+| AI | Ollama over HTTP, `http://host.docker.internal:11434` — local inference, no cloud, no key |
 | Tests | Vitest + Supertest |
 
 **Commands over HTTP, events over WebSocket.** Every state change is an HTTP request
@@ -105,8 +105,8 @@ from `os.networkInterfaces()`) for the startup banner.
 | `LOCK_LEASE_MS` | `LOCK_LEASE_MS` | `30000` | Lock expires this long after the last renewal |
 | `LOCK_RENEW_MS` | — | `10000` | Client renewal interval (one third of the lease) |
 | `AI_CONTEXT_LIMIT` | — | `50` | Maximum log rows sent to the model |
-| `AI_TIMEOUT_MS` | — | `20000` | Ollama request timeout |
-| `OLLAMA_URL` | `OLLAMA_URL` | `http://127.0.0.1:11434` | Local inference server |
+| `AI_TIMEOUT_MS` | — | `120000` | Ollama request timeout |
+| `OLLAMA_URL` | `OLLAMA_URL` | `http://host.docker.internal:11434` | Local inference server |
 | `OLLAMA_MODEL` | `OLLAMA_MODEL` | `llama3.2:3b` | Any pulled model works |
 | `SESSION_COOKIE` | — | `atm_sid` | Session cookie name |
 | `SESSION_GRACE_MS` | — | `60000` | A session with no connected socket is kept this long, then swept |
