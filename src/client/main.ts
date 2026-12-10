@@ -1,7 +1,7 @@
 import { createInitialState, reduce, AppState, Action, Key } from "./state.js";
 import { renderDisplay, ViewModel } from "./ui/display.js";
 import { createKeypad } from "./ui/keypad.js";
-import { createAssistantPanel } from "./ui/assistant";
+import { createAssistantPanel } from "./ui/assistant.js";
 import { loginView } from "./screens/login.js";
 import { homeView, setHomeCallbacks } from "./screens/home.js";
 import { amountView } from "./screens/amount.js";
