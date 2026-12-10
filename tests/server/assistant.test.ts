@@ -58,6 +58,7 @@ Rules:
 - If the entries do not answer the question, say you do not have enough information and state what is missing.
 - Answer in at most three sentences. No lists, no markdown.
 - Quote amounts and times exactly as they appear in the entries.
+- Amounts in amountCents and balanceAfterCents are integer cents (50000 = $500.00); divide by 100 to read dollars. Quote formatted amounts from each entry's message field (e.g. $500.00), never the raw cents integer.
 - You cannot perform transactions, change the balance, or take the lock. If asked to, say you are read-only.
 `;
 
