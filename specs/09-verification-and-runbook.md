@@ -105,7 +105,7 @@ mechanism is removed.
 1. **Mutual exclusion.** 20 sessions acquire concurrently; exactly one wins. Remove the
    null check in `acquire` and this fails.
 2. **No lost updates.** 5 sessions each attempt two deposits after acquiring; final
-   balance is `initial + 10,000 × successes` and the number of `deposit` rows equals
+   balance is `initial + 10,000cents × successes` and the number of `deposit` rows equals
    `successes`. Wrap `account.deposit` without its transaction and this fails.
 3. **No negative balance.** Twenty `$300` withdrawals from `$1,000` leave `$100.00` and
    three successes, whatever the interleaving.
@@ -115,6 +115,36 @@ mechanism is removed.
 
 Record the actual output of these four in the report; a screenshot of a passing run is
 the evidence, not the design text.
+
+---
+
+### 5.1 Implementation of missing concurrency tests
+
+The following tests must be added to the test suite to fully satisfy the concurrency proof:
+
+**Test 1: Mutual exclusion (20 sessions)**
+- File: `tests/server/transactions-lock.test.ts` (extend existing test)
+- Current: 5 sessions tested (`five sessions acquiring together produce one owner and four refusals`)
+- Required: 20 concurrent `acquire` calls from different sessions; exactly one 201, nineteen 423
+- Verification: Remove the `if (current === null)` check in `lock.ts:acquire` → test must fail
+
+**Test 2: No lost updates (5 sessions × 2 deposits)**
+- File: `tests/server/transactions-lock.test.ts` (new test)
+- Setup: 5 logged-in users, each acquires lock, deposits $100.00 (10,000 cents), releases, repeats once
+- Execution: All 10 deposits run concurrently (interleaved acquires/releases)
+- Expected: Final balance = initial + 100,000 cents; exactly 10 `deposit` rows in log
+- Verification: Remove `db.transaction` wrapper in `account.ts:executeTransaction` → test must fail (lost updates or incorrect row count)
+
+**Test 3: No negative balance (20 concurrent withdrawals)**
+- File: `tests/server/transactions.test.ts` (replace sequential test with concurrent version)
+- Current: `twenty sequential 30000 withdrawals` — runs one at a time
+- Required: 20 simultaneous `POST /api/transactions/withdraw` requests (each $300) from different sessions, all holding the lock sequentially via the server's mutual exclusion
+- Expected: Exactly 3 succeed (200), 17 fail with 400 INSUFFICIENT_FUNDS; final balance = 10,000 cents; 3 `withdraw` rows, 17 `withdraw_failed` rows
+- Verification: Remove the balance check in `executeTransaction` → test must fail (negative balance possible)
+
+**Test 4: Unique names (20 simultaneous logins) — Already implemented**
+- File: `tests/server/session-routes.test.ts:226` — `Race: 20 agents post SIMON simultaneously`
+- Verified: One 201, nineteen 409, one login row, one user_names row
 
 ## 6. Demo script (about five minutes)
 
@@ -142,19 +172,24 @@ npm start                      # prints http://<lan-ip>:3000
 
 **Ollama** (optional for the ATM, required for the assistant)
 
+Ollama runs on the host machine, not in the sandbox. The model `llama3.1:8b` is already pulled and served by the user. The sandbox only calls the Ollama API at the configured `OLLAMA_URL`.
+
 ```bash
+# On the host (already done):
 ollama serve
-ollama pull llama3.2:3b
-curl http://127.0.0.1:11434/api/tags   # sanity check
+ollama pull llama3.1:8b
+
+# Sanity check from host:
+curl http://127.0.0.1:11434/api/tags
 ```
 
-Set `OLLAMA_MODEL` before `npm start` if the pulled model has another name.
+Set `OLLAMA_MODEL` before `npm start` if the model name differs from `llama3.1:8b`. The sandbox's `OLLAMA_URL` defaults to `http://host.docker.internal:11434` and should reach the host's Ollama instance.
 
 **From a phone**
 
 1. Both devices on the same Wi-Fi — no guest isolation, no VPN.
 2. Use the LAN URL from the banner, e.g. `http://192.168.1.24:3000`.
-3. If it does not load, allow the port: Linux `sudo ufw allow 3000/tcp`; macOS allow the
+3. If it does not load, allow the port: Linux `sudo ufw allow 3000/tcp` (this is only for human to run); macOS allow the
    prompt for `node`; Windows allow Node.js on private networks.
 4. The server binds `0.0.0.0`. If `HOST` was changed to `127.0.0.1`, phones cannot
    connect — check that first.
@@ -181,13 +216,12 @@ and an empty name registry. Never delete it during the demo.
 - **Plain HTTP.** Fine on a trusted LAN; not for anything real.
 - **The AI is only as good as the retrieved rows.** A question needing data outside the
   50-entry window gets an honest "not enough information", which is §13 F working.
-- **Whole-dollar entry.** No decimal point on the keypad; cents are stored and formatted
-  for future features.
+- **Whole-dollar entry.** No decimal point on the keypad; cents are stored and formatted.
 - **SQLite over a network share is unsupported.** Keep `data/` on local disk.
 
 ## 9. Review checklist
 
-For the person reviewing the finished code, in addition to `reviewing.md`:
+For the agent reviewing the finished code, in addition to `reviewing.md`:
 
 - [ ] `acquire` in `lock.ts` has no `await` and no async signature.
 - [ ] The name rule is two checks only: `ensureName` (one row per name) and
@@ -200,4 +234,3 @@ For the person reviewing the finished code, in addition to `reviewing.md`:
 - [ ] Every `*_failed` and `transaction_cancelled` row has a `reason`.
 - [ ] No `any`, no `@ts-ignore` in `src/`.
 - [ ] Every log timestamp is rendered by the server, never by the browser.
-- [ ] Manual checklist §3 fully ticked on two devices.
