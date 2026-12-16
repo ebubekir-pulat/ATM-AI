@@ -162,3 +162,59 @@ it("five sessions acquiring together produce one owner and four refusals", async
   expect(balance()).toBe(110000);
   expect(countRows("deposit")).toBe(1);
 });
+
+function generateNames(count: number): string[] {
+  const names: string[] = [];
+  for (let i = 0; i < count; i++) {
+    let name = "";
+    let n = i;
+    for (let j = 0; j < 3; j++) {
+      name = String.fromCharCode(65 + (n % 26)) + name;
+      n = Math.floor(n / 26);
+    }
+    names.push(name);
+  }
+  return names;
+}
+
+it("mutual exclusion: 20 sessions acquiring concurrently → exactly one 201, nineteen 423", async () => {
+  const names = generateNames(20);
+  const cookies = await Promise.all(names.map(login));
+
+  const results = await Promise.all(cookies.map(acquire));
+  expect(results.filter((r) => r.status === 201)).toHaveLength(1);
+  expect(results.filter((r) => r.status === 423)).toHaveLength(19);
+
+  const winner = results.findIndex((r) => r.status === 201);
+  await transaction("/api/transactions/deposit", cookies[winner], 10000).expect(200);
+
+  expect(getLock()).toBeNull();
+  expect(balance()).toBe(110000);
+  expect(countRows("deposit")).toBe(1);
+});
+
+it("no lost updates: 5 sessions × 2 deposits concurrently → final balance initial + 100000, 10 deposit rows", async () => {
+  const names = generateNames(5);
+  const cookies = await Promise.all(names.map(login));
+
+  // Each session does: acquire → deposit 10000 → release → acquire → deposit 10000 → release
+  // Sessions run concurrently and serialize through the lock
+  async function depositTwice(cookie: string) {
+    for (let i = 0; i < 2; i++) {
+      // Keep trying to acquire until we get the lock
+      while (true) {
+        const acq = await acquire(cookie);
+        if (acq.status === 201 || acq.status === 200) break;
+        // 423 - another session holds the lock, wait a bit and retry
+        await new Promise((r) => setTimeout(r, 5));
+      }
+      await transaction("/api/transactions/deposit", cookie, 10000).expect(200);
+      // Lock is released by the transaction handler
+    }
+  }
+
+  await Promise.all(cookies.map(depositTwice));
+
+  expect(balance()).toBe(200000); // 100000 initial + 10 * 10000
+  expect(countRows("deposit")).toBe(10);
+});

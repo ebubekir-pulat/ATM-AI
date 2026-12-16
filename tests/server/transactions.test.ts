@@ -142,18 +142,47 @@ describe("POST /api/transactions/withdraw", () => {
     expect(balance()).toBe(100000);
   });
 
-  it("twenty sequential 30000 withdrawals → three 200s, seventeen 400s, final balance 10000", async () => {
-    const cookie = await loginCookie();
-    const results = [];
-    for (let i = 0; i < 20; i++) {
-      results.push(await postTransaction("/api/transactions/withdraw", cookie, { amountCents: 30000 }));
+function generateNames(count: number): string[] {
+  const names: string[] = [];
+  for (let i = 0; i < count; i++) {
+    let name = "";
+    let n = i;
+    for (let j = 0; j < 3; j++) {
+      name = String.fromCharCode(65 + (n % 26)) + name;
+      n = Math.floor(n / 26);
     }
+    names.push(name);
+  }
+  return names;
+}
+
+  it("twenty concurrent 30000 withdrawals from 20 sessions → three 200s, seventeen 400s, final balance 10000", async () => {
+    // Create 20 sessions
+    const names = generateNames(20);
+    const cookies = await Promise.all(names.map(loginCookie));
+
+    // Each session tries to acquire lock and do one $300 withdrawal
+    // They run concurrently and serialize through the mutual exclusion lock
+    async function attemptWithdrawal(cookie: string) {
+      // Keep trying to acquire until we get the lock
+      while (true) {
+        const res = await request(app).post("/api/lock").set("Cookie", cookie);
+        if (res.status === 201 || res.status === 200) break;
+        // 423 - another session holds the lock, wait a bit and retry
+        await new Promise((r) => setTimeout(r, 5));
+      }
+      // Got the lock, now do the withdrawal (lock will be released in finally block)
+      return request(app).post("/api/transactions/withdraw").set("Cookie", cookie).send({ amountCents: 30000 });
+    }
+
+    const results = await Promise.all(cookies.map(attemptWithdrawal));
 
     const okCount = results.filter((r) => r.status === 200).length;
     expect(okCount).toBe(3);
     expect(results.filter((r) => r.status === 400)).toHaveLength(17);
+    expect(results.filter((r) => r.status === 409)).toHaveLength(0); // no LOCK_NOT_HELD since each has its own lock
 
-    const account = await request(app).get("/api/account").set("Cookie", cookie).expect(200);
+    const account = await request(app).get("/api/account").set("Cookie", cookies[0]).expect(200);
     expect(account.body.account.balanceCents).toBe(10000);
 
     expect(countRows("withdraw")).toBe(3);
