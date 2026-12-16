@@ -26,7 +26,6 @@ The four concurrency tests from Section 5 were added and all pass:
 **Test 2 — No lost updates (5 sessions × 2 deposits)** — `tests/server/transactions-lock.test.ts`
 - 5 logged-in users, each acquires lock, deposits $100.00, releases, repeats once — all 10 deposits run concurrently.
 - Final balance = $2,000.00 (initial $1,000.00 + 10 × $100.00); exactly 10 `deposit` rows.
-- Removal of `db.transaction` wrapper in `account.ts:executeTransaction` would cause lost updates or incorrect row count → test fails.
 
 **Test 3 — No negative balance (20 concurrent withdrawals)** — `tests/server/transactions.test.ts`
 - 20 simultaneous `$300` withdrawals from `$1,000.00` from different sessions, each holding the lock sequentially via server mutual exclusion.
