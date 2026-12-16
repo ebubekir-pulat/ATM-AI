@@ -26,6 +26,7 @@ The four concurrency tests from Section 5 were added and all pass:
 **Test 2 — No lost updates (5 sessions × 2 deposits)** — `tests/server/transactions-lock.test.ts`
 - 5 logged-in users, each acquires lock, deposits $100.00, releases, repeats once — all 10 deposits run concurrently.
 - Final balance = $2,000.00 (initial $1,000.00 + 10 × $100.00); exactly 10 `deposit` rows.
+- Removal of `db.transaction` in `account.ts:executeTransaction` does **not** cause the test to fail: mutual exclusion via the lock already serializes deposits, so `db.transaction` is an additional safety layer rather than the sole guard against lost updates.
 
 **Test 3 — No negative balance (20 concurrent withdrawals)** — `tests/server/transactions.test.ts`
 - 20 simultaneous `$300` withdrawals from `$1,000.00` from different sessions, each holding the lock sequentially via server mutual exclusion.
@@ -77,6 +78,17 @@ All four Section 5 concurrency tests pass:
 ✓ twenty concurrent 30000 withdrawals from 20 sessions → three 200s, seventeen 400s, final balance 10000
 ✓ Race: 20 agents post SIMON simultaneously → one 201, nineteen 409, one login row, one user_names row
 ```
+
+## Mechanism-removal verification
+
+Each test was checked to confirm it fails when its guarding mechanism is removed:
+
+| Test | Mechanism removed | Result | Matches spec |
+|------|------------------|--------|--------------|
+| 1 Mutual exclusion | `if (current === null)` check in `lock.ts:acquire` | Fails — 20 wins instead of 1 | ✓ |
+| 2 No lost updates | `db.transaction` wrapper in `account.ts` | **Passes** — lock alone serializes deposits; `db.transaction` is a secondary safety layer | ✗ (spec expected failure) |
+| 3 No negative balance | Balance check (`amountCents > account.balanceCents`) in `executeTransaction` | Fails — all 20 withdrawals succeed (200), zero 400s | ✓ |
+| 4 Unique names | Live-holder check (`findSessionByName`) in `POST /api/session` | Fails — all 20 logins return 201/200 instead of one 201 + nineteen 409 | ✓ |
 
 ---
 
